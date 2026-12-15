@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="es" data-theme="light" data-font="m">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e7c6b">
+  <meta name="description" content="Mi Pastillero: tus pastillas del día y recordatorios para no olvidar ninguna toma. Sin cuentas, tus datos quedan en tu teléfono.">
+  <title>Mi Pastillero · Tus pastillas del día</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 48 48" role="img" style="transform:rotate(-35deg)"><path d="M24 17h11a7 7 0 0 1 0 14H24Z" fill="currentColor" opacity=".45"/><rect x="6" y="17" width="36" height="14" rx="7" fill="none" stroke="currentColor" stroke-width="3.5"/><line x1="24" y1="17" x2="24" y2="31" stroke="currentColor" stroke-width="3.5"/></svg>
+      </span>
+      <div>
+        <h1>Mi Pastillero</h1>
+        <p>Tus pastillas del día, sin cuentas</p>
+      </div>
+    </div>
+    <div class="controls" aria-label="Apariencia">
+      <div class="segmented" role="group" aria-label="Tema">
+        <button type="button" id="theme-light">Claro</button>
+        <button type="button" id="theme-dark">Oscuro</button>
+      </div>
+      <div class="segmented" role="group" aria-label="Tamaño de la letra">
+        <button type="button" data-font-btn="s" aria-label="Letra pequeña">A−</button>
+        <button type="button" data-font-btn="m" aria-label="Letra normal">A</button>
+        <button type="button" data-font-btn="l" aria-label="Letra grande">A+</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="due-banner" class="due-banner" hidden aria-live="polite"></section>
+
+    <!-- HOY -->
+    <section id="view-hoy" class="view">
+      <article class="hero card">
+        <div class="hero-row">
+          <div>
+            <p class="eyebrow" id="today-label">Hoy</p>
+            <h2 id="hero-title">Tus tomas de hoy</h2>
+            <p class="muted" id="hero-next">Cargando…</p>
+          </div>
+          <div class="progress-ring" id="progress-ring" aria-label="Progreso de hoy">
+            <strong id="progress-text">0/0</strong>
+            <span>tomadas</span>
+          </div>
+        </div>
+        <div class="progress-track" aria-hidden="true"><div id="progress-bar"></div></div>
+      </article>
+
+      <div id="today-list" class="stack"></div>
+      <p class="fineprint">Marca «Ya la tomé» apenas la tomes. Así la app sabe qué falta y no te avisa de más.</p>
+    </section>
+
+    <!-- PASTILLAS -->
+    <section id="view-pastillas" class="view" hidden>
+      <div class="section-head">
+        <div>
+          <h2>Mis pastillas</h2>
+          <p class="muted">Agrega cada medicamento con sus horarios.</p>
+        </div>
+        <button type="button" class="btn primary" id="add-med">+ Agregar</button>
+      </div>
+      <div id="med-list" class="stack"></div>
+      <button type="button" class="btn ghost" id="clear-examples" hidden>Borrar las pastillas de ejemplo</button>
+    </section>
+
+    <!-- AVISOS -->
+    <section id="view-avisos" class="view" hidden>
+      <div class="section-head">
+        <div>
+          <h2>Avisos</h2>
+          <p class="muted">Para que ninguna toma se te pase.</p>
+        </div>
+      </div>
+
+      <article class="card stack-sm">
+        <h3>Notificaciones en este teléfono</h3>
+        <p id="notif-status" class="muted">Revisando…</p>
+        <div class="row wrap">
+          <button type="button" class="btn primary" id="enable-notif">Activar notificaciones</button>
+          <button type="button" class="btn" id="test-notif">Probar un aviso</button>
+          <button type="button" class="btn" id="install-app" hidden>Instalar la app</button>
+        </div>
+        <label class="field">
+          <span>Avisarme</span>
+          <select id="advance">
+            <option value="0">A la hora exacta</option>
+            <option value="5">5 minutos antes</option>
+            <option value="10">10 minutos antes</option>
+            <option value="15">15 minutos antes</option>
+          </select>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="vibrate">
+          <span>Vibrar cuando llegue la hora (si el teléfono lo permite)</span>
+        </label>
+        <p class="fineprint">Siendo honestos: una app web avisa mejor cuando está instalada en la pantalla de inicio. Si el teléfono la cierra por completo, el aviso puede no sonar. Por eso incluimos el respaldo de abajo.</p>
+      </article>
+
+      <article class="card stack-sm">
+        <h3>Respaldo confiable: tu calendario</h3>
+        <p class="muted">Descarga tus horarios como eventos repetidos con alarma y agrégalos al calendario del teléfono. Ese aviso suena aunque la app esté cerrada.</p>
+        <button type="button" class="btn primary" id="export-calendar">Agregar mis tomas al calendario</button>
+        <p class="fineprint">Si cambias un horario aquí, vuelve a descargar el archivo y reemplaza los eventos anteriores en tu calendario.</p>
+      </article>
+
+      <article class="card stack-sm">
+        <h3>Tus datos</h3>
+        <p class="muted">Sin cuentas y sin servidores: todo se guarda solo en este teléfono. Haz un respaldo si vas a cambiar de equipo.</p>
+        <div class="row wrap">
+          <button type="button" class="btn" id="export-backup">Descargar respaldo</button>
+          <label class="btn file-btn">Restaurar respaldo
+            <input type="file" id="import-backup" accept="application/json,.json" hidden>
+          </label>
+        </div>
+      </article>
+    </section>
+
+    <footer>
+      <p>Mi Pastillero es una herramienta para organizarte. No sustituye la indicación de tu médico ni de tu farmacéutico: confirma siempre nombre, dosis y horarios con tu receta.</p>
+      <p>© <span id="year"></span> Mi Pastillero · Hecho con ❤️ por Kai y el Ingeniero</p>
+    </footer>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Secciones">
+    <button type="button" data-view="hoy" class="active" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Hoy</button>
+    <button type="button" data-view="pastillas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-35 12 12)"/><path d="m9.5 9.5 5 5"/></svg>Pastillas</button>
+    <button type="button" data-view="avisos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>Avisos</button>
+  </nav>
+
+  <dialog id="med-dialog" aria-labelledby="dialog-title">
+    <form id="med-form" method="dialog" novalidate>
+      <div class="dialog-head">
+        <h2 id="dialog-title">Agregar pastilla</h2>
+        <button type="button" class="icon-btn" id="close-dialog" aria-label="Cerrar">✕</button>
+      </div>
+
+      <label class="field">
+        <span>Nombre de la pastilla</span>
+        <input id="f-name" type="text" placeholder="Ej.: Metformina" autocomplete="off" required>
+      </label>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>Dosis</span>
+          <input id="f-dose" type="text" placeholder="Ej.: 1 tableta de 500 mg" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>¿Para qué es?</span>
+          <select id="f-tag">
+            <option>Azúcar / diabetes</option>
+            <option>Tensión</option>
+            <option>Corazón</option>
+            <option>Colesterol</option>
+            <option>Dolor</option>
+            <option>Otro</option>
+          </select>
+        </label>
+      </div>
+
+      <fieldset class="field">
+        <legend>Horarios de cada día</legend>
+        <div id="time-list" class="stack-sm"></div>
+        <button type="button" class="btn small" id="add-time">+ Otro horario</button>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>Días</legend>
+        <div class="days" id="day-list"></div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend>Color para reconocerla</legend>
+        <div class="colors" id="color-list"></div>
+      </fieldset>
+
+      <div class="grid-2">
+        <label class="field">
+          <span>Nota (opcional)</span>
+          <input id="f-note" type="text" placeholder="Ej.: con el desayuno" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>¿Cuántas te quedan? (opcional)</span>
+          <input id="f-stock" type="number" min="0" step="1" inputmode="numeric" placeholder="Ej.: 30">
+        </label>
+      </div>
+
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+      <div class="row end">
+        <button type="button" class="btn" id="cancel-dialog">Cancelar</button>
+        <button type="submit" class="btn primary" id="save-med">Guardar pastilla</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js?v=1" defer></script>
+</body>
+</html>
