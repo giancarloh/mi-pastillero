@@ -1,4 +1,4 @@
-# Mi Pastillero — primera versión
+# Mi Pastillero — versión 2
 
 Aplicación web ligera (PWA) para personas que toman medicamentos a diario
 (diabetes, tensión, corazón, etc.): muestra las pastillas del día, permite
@@ -15,6 +15,10 @@ marcar cada toma y avisa para que ninguna se olvide.
   nota (ej.: «con el desayuno») y cuántas quedan, con aviso cuando quedan 5 o menos.
 - **Avisos:** notificaciones del navegador con anticipación configurable
   (0, 5, 10 o 15 minutos), vibración opcional y aviso dentro de la app.
+- **Instalación guiada (v2):** la pestaña Avisos detecta el equipo
+  (Android, iPhone, computadora o ventana dentro de otra app), muestra el
+  estado real —instalada o no, permiso de notificaciones, avisos en segundo
+  plano— y da los pasos exactos para instalar y desbloquear permisos.
 - **Respaldo confiable:** descarga de un archivo `.ics` con las tomas como
   eventos repetidos con alarma para el calendario del teléfono, que suena
   aunque la app esté cerrada.

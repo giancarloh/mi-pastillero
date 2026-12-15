@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <header class="topbar">
@@ -81,14 +81,26 @@
         </div>
       </div>
 
+      <article class="card stack-sm" id="install-card">
+        <h3>1 · Instalar en este teléfono</h3>
+        <p id="install-status" class="muted">Revisando este equipo…</p>
+        <div class="row wrap">
+          <button type="button" class="btn primary" id="install-app">Instalar la app</button>
+          <button type="button" class="btn" id="copy-link">Copiar el enlace</button>
+        </div>
+        <div id="install-help" class="help-box" hidden></div>
+        <p class="fineprint">Instalada en la pantalla de inicio, la app abre como cualquier otra y los avisos funcionan mucho mejor.</p>
+      </article>
+
       <article class="card stack-sm">
-        <h3>Notificaciones en este teléfono</h3>
+        <h3>2 · Notificaciones en este teléfono</h3>
         <p id="notif-status" class="muted">Revisando…</p>
         <div class="row wrap">
           <button type="button" class="btn primary" id="enable-notif">Activar notificaciones</button>
           <button type="button" class="btn" id="test-notif">Probar un aviso</button>
-          <button type="button" class="btn" id="install-app" hidden>Instalar la app</button>
         </div>
+        <div id="notif-help" class="help-box" hidden></div>
+        <ul id="device-status" class="device-status"></ul>
         <label class="field">
           <span>Avisarme</span>
           <select id="advance">
@@ -126,7 +138,7 @@
 
     <footer>
       <p>Mi Pastillero es una herramienta para organizarte. No sustituye la indicación de tu médico ni de tu farmacéutico: confirma siempre nombre, dosis y horarios con tu receta.</p>
-      <p>© <span id="year"></span> Mi Pastillero · Hecho con ❤️ por Kai y el Ingeniero</p>
+      <p>© <span id="year"></span> Mi Pastillero · Versión 2 · Hecho con ❤️ por Kai y el Ingeniero</p>
     </footer>
   </main>
 
@@ -203,6 +215,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=1" defer></script>
+  <script src="app.js?v=2" defer></script>
 </body>
 </html>

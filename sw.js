@@ -1,9 +1,9 @@
-const CACHE = "mi-pastillero-shell-v1";
+const CACHE = "mi-pastillero-shell-v2";
 const SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=1",
-  "./app.js?v=1",
+  "./styles.css?v=2",
+  "./app.js?v=2",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",

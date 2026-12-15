@@ -375,73 +375,232 @@ $("#med-form").addEventListener("submit", (event) => {
   renderAll();
 });
 
-/* ---------- Avisos ---------- */
+/* ---------- Avisos e instalación ---------- */
+const ua = navigator.userAgent || "";
+const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(ua);
+const isInAppBrowser = /FBAN|FBAV|Instagram|WhatsApp|Telegram|Line\/|MicroMessenger|; wv\)/i.test(ua);
+const isStandalone = () =>
+  window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+let swRegistration = null;
+let swReady = false;
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    // Al llegar una versión nueva, recarga una sola vez para no mezclar archivos viejos y nuevos.
+    if (hadController && !sessionStorage.getItem("miPastillero.recargado")) {
+      sessionStorage.setItem("miPastillero.recargado", "1");
+      location.reload();
+    }
+  });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+    .then((reg) => { swRegistration = reg; reg.update().catch(() => {}); })
+    .catch(() => { /* la app funciona igual sin caché */ });
+  navigator.serviceWorker.ready
+    .then((reg) => { swRegistration = reg; swReady = true; renderDeviceStatus(); })
+    .catch(() => {});
+}
+
 async function showNotification(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
   const options = { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "mi-pastillero", renotify: true };
   try {
-    const reg = await navigator.serviceWorker?.ready;
+    const reg = swRegistration || await Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
+    ]);
     if (reg?.showNotification) { await reg.showNotification(title, options); return true; }
   } catch { /* sigue con el método directo */ }
   try { new Notification(title, options); return true; } catch { return false; }
 }
 
+function installHelpHtml() {
+  if (isInAppBrowser) {
+    return `<p><b>Estás dentro de otra app</b> (WhatsApp, Facebook u otra), y desde ahí no se puede instalar ni activar avisos.</p>
+      <ol><li>Toca <b>Copiar el enlace</b> aquí arriba.</li>
+      <li>Abre <b>${isIOS ? "Safari" : "Chrome"}</b> y pega el enlace.</li>
+      <li>Ya en el navegador, sigue los pasos de instalación de abajo.</li></ol>`;
+  }
+  if (isIOS) {
+    return `<p><b>En iPhone o iPad se instala desde Safari:</b></p>
+      <ol><li>Toca el botón <b>Compartir</b> (el cuadrito con la flecha hacia arriba).</li>
+      <li>Elige <b>Añadir a pantalla de inicio</b> y luego <b>Añadir</b>.</li>
+      <li>Cierra Safari y abre <b>Mi Pastillero</b> desde su icono nuevo.</li>
+      <li>Ya dentro, vuelve aquí y toca <b>Activar notificaciones</b>.</li></ol>`;
+  }
+  if (isAndroid) {
+    return `<p><b>En Android se instala desde Chrome:</b></p>
+      <ol><li>Toca el menú <b>⋮</b> de Chrome, arriba a la derecha.</li>
+      <li>Elige <b>Instalar app</b> o <b>Agregar a pantalla principal</b>.</li>
+      <li>Abre <b>Mi Pastillero</b> desde su icono nuevo.</li>
+      <li>Ya dentro, vuelve aquí y toca <b>Activar notificaciones</b> y acepta el permiso.</li></ol>
+      <p>Si en el menú no aparece «Instalar app», espera unos segundos con la página abierta y revisa de nuevo; Chrome a veces tarda en ofrecerla.</p>`;
+  }
+  return `<p><b>En computadora:</b> en Chrome o Edge, toca el icono de instalar en la barra de direcciones, o el menú <b>⋮ → Instalar Mi Pastillero</b>. En el teléfono, abre este enlace en ${isIOS ? "Safari" : "Chrome"} y sigue los pasos que verás allí.</p>`;
+}
+
+let installPrompt = null;
+function renderInstallStatus() {
+  const status = $("#install-status");
+  const btn = $("#install-app");
+  const help = $("#install-help");
+  if (isStandalone()) {
+    status.textContent = "✅ Ya está instalada en este equipo. Ahora activa las notificaciones en el paso 2.";
+    btn.textContent = "Ya instalada ✓";
+    btn.disabled = true;
+    help.hidden = true;
+    return;
+  }
+  btn.disabled = false;
+  if (installPrompt) {
+    status.textContent = "Este equipo permite instalarla ahora mismo con un toque.";
+    btn.textContent = "Instalar la app";
+    help.hidden = true;
+  } else {
+    status.textContent = isInAppBrowser
+      ? "Desde esta ventana no se puede instalar: primero hay que abrirla en el navegador."
+      : "Si el botón no abre el instalador, te muestro los pasos exactos para tu equipo.";
+    btn.textContent = "Cómo instalarla";
+  }
+}
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  renderInstallStatus();
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  renderInstallStatus();
+  renderDeviceStatus();
+  toast("Mi Pastillero quedó instalada. Ábrela desde su icono.");
+});
+
+$("#install-app").addEventListener("click", async () => {
+  if (installPrompt) {
+    installPrompt.prompt();
+    const choice = await installPrompt.userChoice;
+    installPrompt = null;
+    renderInstallStatus();
+    if (choice.outcome !== "accepted") {
+      $("#install-help").innerHTML = installHelpHtml();
+      $("#install-help").hidden = false;
+    }
+    return;
+  }
+  const help = $("#install-help");
+  help.innerHTML = installHelpHtml();
+  help.hidden = false;
+  help.scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+$("#copy-link").addEventListener("click", async () => {
+  const url = location.href.split("#")[0].split("?")[0];
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Enlace copiado. Pégalo en Chrome o Safari.");
+  } catch {
+    toast(`Copia este enlace: ${url}`);
+  }
+});
+
+function notifHelpHtml() {
+  if (isIOS && !isStandalone()) {
+    return `<p><b>En iPhone, primero hay que instalarla.</b> Safari no permite notificaciones de páginas sin instalar. Sigue el paso 1, abre la app desde su icono y vuelve aquí.</p>`;
+  }
+  if (isInAppBrowser) {
+    return `<p><b>Desde esta ventana no se pueden activar.</b> Copia el enlace en el paso 1, ábrelo en ${isIOS ? "Safari" : "Chrome"}, instala la app y actívalas desde ahí.</p>`;
+  }
+  if ("Notification" in window && Notification.permission === "denied") {
+    return isAndroid
+      ? `<p><b>El permiso quedó bloqueado.</b> Para desbloquearlo:</p>
+        <ol><li>En Chrome, toca el icono junto a la dirección (candado o ajustes).</li>
+        <li>Entra en <b>Permisos → Notificaciones → Permitir</b>.</li>
+        <li>Si sigue sin sonar, revisa en el teléfono <b>Ajustes → Aplicaciones → Chrome → Notificaciones</b> y actívalas.</li>
+        <li>Vuelve aquí y toca <b>Probar un aviso</b>.</li></ol>`
+      : `<p><b>El permiso quedó bloqueado.</b> En los ajustes del sitio de tu navegador, permite las notificaciones para esta página y vuelve a tocar <b>Probar un aviso</b>.</p>`;
+  }
+  return "";
+}
+
 function renderNotifStatus() {
   const el = $("#notif-status");
+  const help = $("#notif-help");
   if (!("Notification" in window)) {
-    el.textContent = "Este navegador no permite notificaciones. Usa el respaldo del calendario de abajo.";
-    $("#enable-notif").disabled = true;
+    el.textContent = isIOS && !isStandalone()
+      ? "En este equipo primero hay que instalar la app (paso 1); después podrás activar los avisos aquí."
+      : "Este navegador no permite notificaciones. Usa el respaldo del calendario de abajo.";
+    help.innerHTML = notifHelpHtml();
+    help.hidden = !help.innerHTML;
+    renderDeviceStatus();
     return;
   }
   const messages = {
-    granted: "✅ Notificaciones activadas en este teléfono.",
-    denied: "🚫 Las notificaciones están bloqueadas. Actívalas en los ajustes del navegador para esta página, o usa el respaldo del calendario.",
-    default: "Todavía no están activadas. Toca el botón y acepta el permiso.",
+    granted: "✅ Notificaciones activadas en este equipo. Prueba un aviso para confirmar que suena.",
+    denied: "🚫 Las notificaciones están bloqueadas en este equipo. Abajo te digo cómo desbloquearlas.",
+    default: "Todavía no están activadas. Toca el botón y acepta el permiso cuando el equipo lo pida.",
   };
   el.textContent = messages[Notification.permission] || messages.default;
   $("#enable-notif").textContent = Notification.permission === "granted" ? "Notificaciones activadas ✓" : "Activar notificaciones";
+  help.innerHTML = notifHelpHtml();
+  help.hidden = !help.innerHTML;
+  renderDeviceStatus();
+}
+
+function renderDeviceStatus() {
+  const list = $("#device-status");
+  if (!list) return;
+  const permission = "Notification" in window
+    ? { granted: "activadas", denied: "bloqueadas", default: "sin activar" }[Notification.permission]
+    : "no disponibles en esta ventana";
+  const rows = [
+    ["Modo", isStandalone() ? "app instalada" : "página en el navegador"],
+    ["Notificaciones", permission],
+    ["Avisos en segundo plano", swReady ? "listos" : "preparándose…"],
+    ["Conexión segura", window.isSecureContext ? "sí" : "no"],
+  ];
+  list.innerHTML = rows.map(([k, v]) => `<li><span aria-hidden="true">•</span><span><b>${k}:</b> ${v}</span></li>`).join("");
+}
+
+async function requestNotifPermission() {
+  if (!("Notification" in window)) return "unsupported";
+  if (Notification.permission !== "default") return Notification.permission;
+  try {
+    return await Notification.requestPermission();
+  } catch {
+    return Notification.permission;
+  }
 }
 
 $("#enable-notif").addEventListener("click", async () => {
-  if (!("Notification" in window)) return;
-  const result = await Notification.requestPermission();
+  const result = await requestNotifPermission();
   renderNotifStatus();
   if (result === "granted") {
-    await showNotification("Mi Pastillero", "Listo: te avisaré a la hora de cada toma.");
-    toast("Notificaciones activadas.");
+    const ok = await showNotification("Mi Pastillero", "Listo: te avisaré a la hora de cada toma.");
+    toast(ok ? "Notificaciones activadas. Te envié un aviso de prueba." : "Permiso aceptado, pero el aviso no se mostró. Revisa los ajustes de notificaciones del equipo.");
+  } else if (result === "unsupported") {
+    $("#install-help").innerHTML = installHelpHtml();
+    $("#install-help").hidden = false;
+    $("#install-card").scrollIntoView({ behavior: "smooth" });
+    toast("Primero instala la app con el paso 1.");
   } else {
-    toast("Sin permiso no puedo avisarte. El calendario de abajo es tu respaldo.");
+    toast("El permiso no quedó activado. Revisa los pasos de abajo.");
   }
 });
 
 $("#test-notif").addEventListener("click", async () => {
-  if (!("Notification" in window)) return toast("Este navegador no permite notificaciones.");
-  if (Notification.permission !== "granted") {
-    const result = await Notification.requestPermission();
-    renderNotifStatus();
-    if (result !== "granted") return toast("Primero hay que aceptar el permiso de notificaciones.");
-  }
+  const result = await requestNotifPermission();
+  renderNotifStatus();
+  if (result === "unsupported") return toast("Primero instala la app con el paso 1.");
+  if (result !== "granted") return toast("Primero hay que aceptar el permiso de notificaciones.");
   const ok = await showNotification("💊 Hora de tu pastilla (prueba)", "Así se verá el aviso cuando toque una toma.");
   if (state.settings.vibrate && navigator.vibrate) navigator.vibrate([200, 100, 200]);
-  toast(ok ? "Aviso de prueba enviado." : "No se pudo mostrar el aviso en este navegador.");
+  toast(ok ? "Aviso de prueba enviado. ¿Te llegó?" : "No se pudo mostrar el aviso en este equipo.");
 });
 
 $("#advance").addEventListener("change", (e) => { state.settings.advance = Number(e.target.value); save(); renderToday(); });
 $("#vibrate").addEventListener("change", (e) => { state.settings.vibrate = e.target.checked; save(); });
-
-let installPrompt = null;
-window.addEventListener("beforeinstallprompt", (e) => {
-  e.preventDefault();
-  installPrompt = e;
-  $("#install-app").hidden = false;
-});
-$("#install-app").addEventListener("click", async () => {
-  if (!installPrompt) return;
-  installPrompt.prompt();
-  await installPrompt.userChoice;
-  installPrompt = null;
-  $("#install-app").hidden = true;
-});
 
 function checkReminders() {
   const now = new Date();
@@ -562,6 +721,7 @@ $("#import-backup").addEventListener("change", async (e) => {
 function renderAll() {
   renderToday();
   renderMeds();
+  renderInstallStatus();
   renderNotifStatus();
 }
 
@@ -575,7 +735,3 @@ renderAll();
 checkReminders();
 setInterval(checkReminders, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkReminders(); });
-
-if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-  navigator.serviceWorker.register("sw.js").catch(() => { /* la app funciona igual sin caché */ });
-}
