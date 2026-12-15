@@ -1,4 +1,4 @@
-# Mi Pastillero — versión 3
+# Mi Pastillero — versión 4
 
 Aplicación web ligera (PWA) para personas que toman medicamentos a diario
 (diabetes, tensión, corazón, etc.): muestra las pastillas del día, permite

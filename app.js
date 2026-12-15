@@ -404,7 +404,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 
 async function showNotification(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const options = { body, icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: "mi-pastillero", renotify: true };
+  const options = { body, icon: "icons/icon-192.png?v=4", badge: "icons/icon-192.png?v=4", tag: "mi-pastillero", renotify: true };
   try {
     const reg = swRegistration || await Promise.race([
       navigator.serviceWorker.ready,
