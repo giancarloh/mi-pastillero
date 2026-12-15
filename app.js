@@ -99,7 +99,7 @@ function applyAppearance() {
   document.querySelectorAll("[data-font-btn]").forEach((b) =>
     b.classList.toggle("active", b.dataset.fontBtn === state.settings.font));
   document.querySelector('meta[name="theme-color"]').content =
-    state.settings.theme === "dark" ? "#1d2422" : "#0e7c6b";
+    state.settings.theme === "dark" ? "#1d2422" : "#7c3aed";
 }
 $("#theme-light").addEventListener("click", () => { state.settings.theme = "light"; save(); applyAppearance(); });
 $("#theme-dark").addEventListener("click", () => { state.settings.theme = "dark"; save(); applyAppearance(); });
