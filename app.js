@@ -91,43 +91,75 @@ function toast(msg) {
 }
 
 /* ---------- Apariencia ---------- */
+const FONT_STEPS = ["s", "m", "l"];
+const FONT_LABELS = { s: "Letra pequeña", m: "Letra normal", l: "Letra grande" };
 function applyAppearance() {
   document.documentElement.dataset.theme = state.settings.theme;
   document.documentElement.dataset.font = state.settings.font;
-  $("#theme-light").classList.toggle("active", state.settings.theme === "light");
-  $("#theme-dark").classList.toggle("active", state.settings.theme === "dark");
-  document.querySelectorAll("[data-font-btn]").forEach((b) =>
-    b.classList.toggle("active", b.dataset.fontBtn === state.settings.font));
+  const dark = state.settings.theme === "dark";
+  $("#theme-switch").setAttribute("aria-checked", String(dark));
+  $("#theme-switch").setAttribute("aria-label", dark ? "Modo oscuro activado. Tocar para modo claro" : "Modo claro activado. Tocar para modo oscuro");
+  const range = $("#font-range");
+  range.value = String(Math.max(0, FONT_STEPS.indexOf(state.settings.font)));
+  range.setAttribute("aria-valuetext", FONT_LABELS[state.settings.font] || FONT_LABELS.m);
   document.querySelector('meta[name="theme-color"]').content =
-    state.settings.theme === "dark" ? "#1d2422" : "#7c3aed";
+    dark ? "#232030" : "#7c3aed";
 }
-$("#theme-light").addEventListener("click", () => { state.settings.theme = "light"; save(); applyAppearance(); });
-$("#theme-dark").addEventListener("click", () => { state.settings.theme = "dark"; save(); applyAppearance(); });
-document.querySelectorAll("[data-font-btn]").forEach((b) =>
-  b.addEventListener("click", () => { state.settings.font = b.dataset.fontBtn; save(); applyAppearance(); }));
-
-/* ---------- Navegación ---------- */
-document.querySelectorAll("[data-view]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll("[data-view]").forEach((b) => {
-      b.classList.toggle("active", b === btn);
-      if (b === btn) b.setAttribute("aria-current", "page");
-      else b.removeAttribute("aria-current");
-    });
-    for (const name of ["hoy", "pastillas", "avisos"]) {
-      $(`#view-${name}`).hidden = name !== btn.dataset.view;
-    }
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  });
+$("#theme-switch").addEventListener("click", () => {
+  state.settings.theme = state.settings.theme === "dark" ? "light" : "dark";
+  save(); applyAppearance();
+});
+$("#font-range").addEventListener("input", (e) => {
+  state.settings.font = FONT_STEPS[Number(e.target.value)] || "m";
+  save(); applyAppearance();
 });
 
+/* ---------- Navegación ---------- */
+function showView(name) {
+  document.querySelectorAll("[data-view]").forEach((b) => {
+    const active = b.dataset.view === name;
+    b.classList.toggle("active", active);
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  for (const viewName of ["hoy", "pastillas", "avisos"]) {
+    $(`#view-${viewName}`).hidden = viewName !== name;
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+document.querySelectorAll("[data-view]").forEach((btn) => {
+  btn.addEventListener("click", () => showView(btn.dataset.view));
+});
+$("#alert-go").addEventListener("click", () => showView("avisos"));
+
 /* ---------- Hoy ---------- */
+const STATUS_ICONS = {
+  taken: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>',
+  due: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+  overdue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v9"/><circle cx="12" cy="18" r="1.4" fill="currentColor" stroke="none"/></svg>',
+  upcoming: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
+};
+
 function doseStatus(dose, now = new Date()) {
-  if (isTaken(dose.med.id, dose.time)) return { key: "taken", label: "Tomada ✓", cls: "ok" };
+  if (isTaken(dose.med.id, dose.time)) return { key: "taken", label: "Tomada", cls: "ok" };
   const diffMin = (dose.at - now) / 60000;
-  if (diffMin < -30) return { key: "overdue", label: "Pendiente", cls: "danger" };
-  if (diffMin <= Number(state.settings.advance || 0)) return { key: "due", label: "Es la hora", cls: "warn" };
-  return { key: "upcoming", label: periodLabel(dose.time), cls: "" };
+  if (diffMin < -30) return { key: "overdue", label: "Vencida · pendiente", cls: "danger" };
+  if (diffMin <= Number(state.settings.advance || 0)) return { key: "due", label: "Toca ahora", cls: "warn" };
+  return { key: "upcoming", label: `Pendiente · ${periodLabel(dose.time)}`, cls: "" };
+}
+
+function relativeLabel(at, now = new Date()) {
+  const diffMin = Math.round((at - now) / 60000);
+  if (diffMin < -1) {
+    const late = Math.abs(diffMin);
+    if (late < 60) return `vencida hace ${late} min`;
+    const h = Math.floor(late / 60), m = late % 60;
+    return `vencida hace ${h} h${m ? ` ${m} min` : ""}`;
+  }
+  if (diffMin <= 1) return "es la hora";
+  if (diffMin < 60) return `en ${diffMin} min`;
+  const h = Math.floor(diffMin / 60), m = diffMin % 60;
+  return `en ${h} h${m ? ` ${m} min` : ""}`;
 }
 
 function nextDose(now = new Date()) {
@@ -143,6 +175,78 @@ function nextDose(now = new Date()) {
   return null;
 }
 
+function renderHero(doses, takenCount, overdue, now) {
+  const hero = $("#hero");
+  const actions = $("#hero-actions");
+  hero.classList.remove("overdue-hero", "done-hero");
+  actions.innerHTML = "";
+
+  const heroButton = (dose, label, undo) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = undo ? "btn-hero-undo" : "btn-hero";
+    btn.innerHTML = `${undo
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>'}${label}`;
+    btn.addEventListener("click", () => toggleTaken(`${dose.med.id}|${dose.time}`, !undo));
+    actions.appendChild(btn);
+  };
+  const fill = (kicker, dose, countdown) => {
+    $("#hero-kicker").textContent = kicker;
+    $("#hero-time").textContent = formatTime(dose.time);
+    $("#hero-name").textContent = dose.med.name;
+    $("#hero-meta").textContent = `${dose.med.dose || "1 tableta"} · ${dose.med.tag}${dose.med.note ? ` · ${dose.med.note}` : ""}`;
+    $("#hero-countdown").textContent = countdown;
+  };
+
+  if (!state.meds.length) {
+    $("#hero-kicker").textContent = "Empecemos";
+    $("#hero-time").textContent = "—";
+    $("#hero-name").textContent = "Agrega tu primera pastilla";
+    $("#hero-meta").textContent = "Ve a «Pastillas» y regístrala tal como dice tu receta.";
+    $("#hero-countdown").textContent = "";
+    return;
+  }
+  if (overdue.length) {
+    const dose = overdue[0];
+    hero.classList.add("overdue-hero");
+    fill(overdue.length > 1 ? `Toma vencida · ${overdue.length} pendientes` : "Toma vencida", dose, relativeLabel(dose.at, now));
+    heroButton(dose, "Ya la tomé", false);
+    return;
+  }
+  const next = nextDose(now);
+  if (doses.length && takenCount === doses.length) {
+    hero.classList.add("done-hero");
+    if (next) {
+      fill("Todo listo por hoy · próxima toma", next,
+        `${next.offset === 1 ? "mañana" : DAY_NAMES[next.at.getDay()]} · ${relativeLabel(next.at, now)}`);
+    } else {
+      $("#hero-kicker").textContent = "Todo listo por hoy";
+      $("#hero-time").textContent = "—";
+      $("#hero-name").textContent = "No tienes más tomas programadas";
+      $("#hero-meta").textContent = "";
+      $("#hero-countdown").textContent = "";
+    }
+    return;
+  }
+  if (next && next.offset === 0) {
+    const st = doseStatus(next, now);
+    fill(st.key === "due" ? "Toca ahora" : "Próxima toma", next, relativeLabel(next.at, now));
+    heroButton(next, "Ya la tomé", false);
+    return;
+  }
+  if (next) {
+    fill("Próxima toma", next,
+      `${next.offset === 1 ? "mañana" : DAY_NAMES[next.at.getDay()]} · ${relativeLabel(next.at, now)}`);
+    return;
+  }
+  $("#hero-kicker").textContent = "Hoy";
+  $("#hero-time").textContent = "—";
+  $("#hero-name").textContent = "Hoy no toca ninguna pastilla";
+  $("#hero-meta").textContent = "Si debería tocar alguna, revisa los días en «Pastillas».";
+  $("#hero-countdown").textContent = "";
+}
+
 function renderToday() {
   const now = new Date();
   $("#today-label").textContent = `Hoy · ${DAY_NAMES[now.getDay()]} ${now.getDate()} de ${MONTHS[now.getMonth()]}`;
@@ -152,39 +256,17 @@ function renderToday() {
 
   $("#progress-text").textContent = `${takenCount}/${doses.length}`;
   const pct = doses.length ? Math.round((takenCount / doses.length) * 100) : 0;
-  $("#progress-ring").style.setProperty("--pct", `${pct}%`);
   $("#progress-bar").style.width = `${pct}%`;
+  $("#progress-track").setAttribute("aria-valuenow", String(pct));
+  $("#progress-note").textContent = !doses.length
+    ? "Hoy no hay tomas programadas."
+    : takenCount === doses.length
+      ? "Completaste todas las tomas de hoy."
+      : overdue.length
+        ? `Te ${overdue.length === 1 ? "falta 1 toma vencida" : `faltan ${overdue.length} tomas vencidas`} y ${doses.length - takenCount - overdue.length} por venir.`
+        : `Te ${doses.length - takenCount === 1 ? "falta 1 toma" : `faltan ${doses.length - takenCount} tomas`} hoy.`;
 
-  if (!state.meds.length) {
-    $("#hero-title").textContent = "Empieza agregando tus pastillas";
-    $("#hero-next").textContent = "Ve a «Pastillas» y registra la primera con su horario.";
-  } else if (doses.length && takenCount === doses.length) {
-    $("#hero-title").textContent = "Todo listo por hoy ✓";
-    const next = nextDose(now);
-    $("#hero-next").textContent = next
-      ? `La próxima es ${next.med.name}, ${next.offset === 1 ? "mañana" : DAY_NAMES[next.at.getDay()]} a las ${formatTime(next.time)}.`
-      : "No tienes más tomas programadas.";
-  } else if (overdue.length) {
-    $("#hero-title").textContent = "Tienes tomas pendientes";
-    $("#hero-next").textContent = `La más antigua: ${overdue[0].med.name}, de las ${formatTime(overdue[0].time)}.`;
-  } else {
-    $("#hero-title").textContent = "Tus tomas de hoy";
-    const next = nextDose(now);
-    $("#hero-next").textContent = next && next.offset === 0
-      ? `Próxima: ${next.med.name} a las ${formatTime(next.time)}.`
-      : "No queda ninguna toma por hoy.";
-  }
-
-  const banner = $("#due-banner");
-  const dueNow = doses.filter((d) => ["overdue", "due"].includes(doseStatus(d, now).key));
-  if (dueNow.length) {
-    banner.hidden = false;
-    banner.innerHTML = `<strong>💊 ${dueNow.length === 1 ? "Tienes una toma pendiente" : `Tienes ${dueNow.length} tomas pendientes`}</strong>` +
-      dueNow.map((d) => `${esc(d.med.name)} · ${formatTime(d.time)}`).join("<br>");
-  } else {
-    banner.hidden = true;
-    banner.innerHTML = "";
-  }
+  renderHero(doses, takenCount, overdue, now);
 
   const list = $("#today-list");
   if (!doses.length) {
@@ -198,12 +280,13 @@ function renderToday() {
       ? `<span class="chip danger">Sin pastillas registradas</span>`
       : med.stock != null && med.stock <= 5
         ? `<span class="chip warn">Te quedan ${med.stock}</span>` : "";
-    return `<article class="dose-card ${st.key === "taken" ? "taken" : ""} ${st.key === "overdue" ? "overdue" : ""}" style="--pill:${esc(med.color)}">
+    return `<article class="dose-card ${st.key}" style="--pill:${esc(med.color)}">
+      <span class="tl-dot" aria-hidden="true">${STATUS_ICONS[st.key]}</span>
       <div class="pill-badge">${pillSvg()}</div>
       <div class="dose-main">
         <div class="dose-top">
           <span class="dose-time">${formatTime(dose.time)}</span>
-          <span class="chip ${st.cls}">${st.label}</span>
+          <span class="chip ${st.cls}">${STATUS_ICONS[st.key]}${st.label}</span>
           ${med.example ? `<span class="chip">Ejemplo</span>` : ""}
           ${stockChip}
         </div>
@@ -213,7 +296,7 @@ function renderToday() {
       </div>
       <div class="dose-actions">
         ${st.key === "taken"
-          ? `<button type="button" class="btn taken-btn" data-untake="${med.id}|${dose.time}">Tomada ✓ · Deshacer</button>`
+          ? `<button type="button" class="btn taken-btn" data-untake="${med.id}|${dose.time}">Tomada · Deshacer</button>`
           : `<button type="button" class="btn primary" data-take="${med.id}|${dose.time}">Ya la tomé</button>`}
       </div>
     </article>`;
@@ -261,7 +344,7 @@ function renderMeds() {
       <div class="med-main">
         <p class="med-name">${esc(med.name)} ${med.example ? `<span class="chip">Ejemplo</span>` : ""}</p>
         <p class="muted">${esc(med.dose || "1 tableta")} · <span class="chip tag">${esc(med.tag)}</span></p>
-        <p class="schedule-line">🕐 ${med.times.map(formatTime).join(" · ")} — ${esc(daysSummary(med.days))}</p>
+        <p class="schedule-line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg><span>${med.times.map(formatTime).join(" · ")} — ${esc(daysSummary(med.days))}</span></p>
         ${med.note ? `<p class="schedule-line">${esc(med.note)}</p>` : ""}
         ${med.stock != null ? `<p class="schedule-line">Te quedan ${med.stock}.</p>` : ""}
         <div class="med-actions">
@@ -277,7 +360,7 @@ function renderMeds() {
     if (!med || !confirm(`¿Eliminar «${med.name}» y sus horarios?`)) return;
     state.meds = state.meds.filter((m) => m.id !== med.id);
     for (const key of Object.keys(state.logs)) if (key.includes(`|${med.id}|`)) delete state.logs[key];
-    save(); renderAll(); toast("Pastilla eliminada.");
+    save(); renderAll(); schedulePushSync(); toast("Pastilla eliminada.");
   }));
 }
 
@@ -286,7 +369,7 @@ $("#clear-examples").addEventListener("click", () => {
   const exampleIds = state.meds.filter((m) => m.example).map((m) => m.id);
   state.meds = state.meds.filter((m) => !m.example);
   for (const key of Object.keys(state.logs)) if (exampleIds.some((id) => key.includes(`|${id}|`))) delete state.logs[key];
-  save(); renderAll(); toast("Ejemplos borrados. Agrega tus pastillas reales.");
+  save(); renderAll(); schedulePushSync(); toast("Ejemplos borrados. Agrega tus pastillas reales.");
 });
 
 /* ---------- Formulario ---------- */
@@ -330,6 +413,8 @@ function openDialog(medId = null) {
     input.checked = input.value === (med?.color || COLORS[0]);
   });
   $("#form-error").hidden = true;
+  for (const id of ["#err-name", "#err-times", "#err-days"]) $(id).hidden = true;
+  $("#f-name").removeAttribute("aria-invalid");
   $("#med-dialog").showModal();
   $("#f-name").focus();
 }
@@ -344,10 +429,22 @@ $("#med-form").addEventListener("submit", (event) => {
     .map((i) => i.value).filter(Boolean);
   const days = [...document.querySelectorAll('input[name="day"]:checked')].map((i) => Number(i.value));
   const error = $("#form-error");
-  const fail = (msg) => { error.textContent = msg; error.hidden = false; };
-  if (!name) return fail("Escribe el nombre de la pastilla, tal como dice tu receta.");
-  if (!times.length) return fail("Agrega al menos un horario.");
-  if (!days.length) return fail("Elige al menos un día de la semana.");
+  const fieldError = (id, msg) => {
+    const el = $(id);
+    el.textContent = msg || "";
+    el.hidden = !msg;
+    return !msg;
+  };
+  const nameOk = fieldError("#err-name", name ? "" : "Escribe el nombre de la pastilla, tal como dice tu receta.");
+  $("#f-name").setAttribute("aria-invalid", String(!nameOk));
+  const timesOk = fieldError("#err-times", times.length ? "" : "Agrega al menos un horario.");
+  const daysOk = fieldError("#err-days", days.length ? "" : "Elige al menos un día de la semana.");
+  if (!nameOk || !timesOk || !daysOk) {
+    error.textContent = "Revisa los campos marcados arriba.";
+    error.hidden = false;
+    if (!nameOk) $("#f-name").focus();
+    return;
+  }
   error.hidden = true;
 
   const stockRaw = $("#f-stock").value.trim();
@@ -373,6 +470,7 @@ $("#med-form").addEventListener("submit", (event) => {
   save();
   $("#med-dialog").close();
   renderAll();
+  schedulePushSync();
 });
 
 /* ---------- Avisos e instalación ---------- */
@@ -404,7 +502,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 
 async function showNotification(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const options = { body, icon: "icons/icon-192.png?v=4", badge: "icons/icon-192.png?v=4", tag: "mi-pastillero", renotify: true };
+  const options = { body, icon: "icons/icon-192.png?v=5", badge: "icons/icon-192.png?v=5", tag: "mi-pastillero", renotify: true };
   try {
     const reg = swRegistration || await Promise.race([
       navigator.serviceWorker.ready,
@@ -413,6 +511,343 @@ async function showNotification(title, body) {
     if (reg?.showNotification) { await reg.showNotification(title, options); return true; }
   } catch { /* sigue con el método directo */ }
   try { new Notification(title, options); return true; } catch { return false; }
+}
+
+/* ---------- Avisos push (servidor) ----------
+   Al servidor solo viajan horarios, días, zona horaria y anticipación.
+   Nunca viajan nombre, dosis ni nota de ninguna pastilla. */
+const PUSH_API = "https://mi-pastillero-push.giancarlohs-business.workers.dev";
+const PUSH_STORAGE_KEY = "miPastillero.push.v1";
+
+function loadPushState() {
+  try {
+    const raw = localStorage.getItem(PUSH_STORAGE_KEY);
+    const data = raw ? JSON.parse(raw) : null;
+    if (data && typeof data.token === "string" && data.token) {
+      return {
+        token: data.token,
+        endpoint: typeof data.endpoint === "string" ? data.endpoint : null,
+        active: Boolean(data.active && data.endpoint),
+        pendingSync: Boolean(data.pendingSync),
+      };
+    }
+  } catch { /* almacenamiento no disponible */ }
+  return { token: null, endpoint: null, active: false, pendingSync: false };
+}
+let pushState = loadPushState();
+
+function savePushState() {
+  try { localStorage.setItem(PUSH_STORAGE_KEY, JSON.stringify(pushState)); } catch { /* almacenamiento no disponible */ }
+}
+function ensurePushToken() {
+  if (!pushState.token) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    pushState.token = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+    savePushState();
+  }
+  return pushState.token;
+}
+function isPushActive() { return Boolean(pushState.active && pushState.endpoint); }
+function pushSupported() {
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+function advanceMinutes() {
+  const n = Number(state.settings.advance);
+  return [0, 5, 10, 15].includes(n) ? n : 5;
+}
+function advancePhrase() {
+  const n = advanceMinutes();
+  return n ? `${n} minutos antes de cada toma y también a la hora` : "a la hora exacta de cada toma";
+}
+function pushSchedules() {
+  // Un horario por hora, con la unión de días: si dos pastillas tocan a la
+  // misma hora, basta un aviso. No se envía nada que identifique la pastilla.
+  const byTime = new Map();
+  for (const med of state.meds) {
+    for (const time of med.times || []) {
+      if (!/^\d{2}:\d{2}$/.test(time)) continue;
+      if (!byTime.has(time)) byTime.set(time, new Set());
+      for (const day of med.days || []) {
+        if (Number.isInteger(day) && day >= 0 && day <= 6) byTime.get(time).add(day);
+      }
+    }
+  }
+  return [...byTime.entries()]
+    .filter(([, days]) => days.size)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([time, days]) => ({ time, days: [...days].sort((a, b) => a - b) }));
+}
+function pushTimezone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+}
+function pushPayloadBase() {
+  return {
+    token: ensurePushToken(),
+    timezone: pushTimezone(),
+    advance: advanceMinutes(),
+    schedules: pushSchedules(),
+  };
+}
+
+async function pushFetch(path, body) {
+  const controller = "AbortController" in window ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 15000) : null;
+  try {
+    const res = await fetch(`${PUSH_API}${path}`, body === undefined
+      ? { signal: controller?.signal }
+      : {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: controller?.signal,
+        });
+    if (!res.ok) {
+      const err = new Error("servidor de avisos");
+      err.status = res.status;
+      throw err;
+    }
+    return await res.json().catch(() => ({}));
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function urlBase64ToUint8Array(base64) {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const normalized = (base64 + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(normalized);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+function keyToBase64Url(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function subscriptionData(sub) {
+  const json = typeof sub.toJSON === "function" ? sub.toJSON() : {};
+  const p256dh = json.keys?.p256dh || (sub.getKey ? keyToBase64Url(sub.getKey("p256dh")) : null);
+  const auth = json.keys?.auth || (sub.getKey ? keyToBase64Url(sub.getKey("auth")) : null);
+  if (!sub.endpoint || !p256dh || !auth) throw new Error("suscripción incompleta");
+  return { endpoint: sub.endpoint, keys: { p256dh, auth } };
+}
+async function readyRegistration() {
+  if (!("serviceWorker" in navigator)) return null;
+  const reg = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise((resolve) => setTimeout(() => resolve(null), 10000)),
+  ]);
+  if (reg) swRegistration = reg;
+  return reg;
+}
+function sameServerKey(existingKey, key) {
+  if (!existingKey) return false;
+  const bytes = new Uint8Array(existingKey);
+  return bytes.length === key.length && bytes.every((v, i) => v === key[i]);
+}
+async function subscribePush(reg, applicationServerKey) {
+  const existing = await reg.pushManager.getSubscription();
+  if (existing && sameServerKey(existing.options?.applicationServerKey, applicationServerKey)) {
+    return { sub: existing, created: false };
+  }
+  if (existing) await existing.unsubscribe().catch(() => false);
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+  return { sub, created: true };
+}
+async function registerWithServer(sub) {
+  await pushFetch("/subscribe", { subscription: subscriptionData(sub), ...pushPayloadBase() });
+  pushState.endpoint = sub.endpoint;
+  pushState.active = true;
+  pushState.pendingSync = false;
+  savePushState();
+}
+async function syncWithServer() {
+  if (!isPushActive()) return;
+  try {
+    await pushFetch("/sync", { endpoint: pushState.endpoint, ...pushPayloadBase() });
+    pushState.pendingSync = false;
+    savePushState();
+  } catch (err) {
+    // Si el servidor ya no conoce este equipo, se registra de nuevo completo.
+    if (err.status === 404 || err.status === 410) {
+      const reg = await readyRegistration();
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) { await registerWithServer(sub); return; }
+      pushState.active = false;
+      pushState.endpoint = null;
+      pushState.pendingSync = false;
+      savePushState();
+      return;
+    }
+    pushState.pendingSync = true;
+    savePushState();
+    throw err;
+  }
+}
+let pushSyncTimer = null;
+function schedulePushSync() {
+  if (!isPushActive()) return;
+  clearTimeout(pushSyncTimer);
+  pushSyncTimer = setTimeout(async () => {
+    try {
+      await syncWithServer();
+      renderNotifStatus();
+    } catch {
+      renderNotifStatus();
+      toast("Guardado en tu teléfono, pero no pudimos actualizar los avisos del servidor. Revisa tu conexión: se reintentará cuando abras la app.");
+    }
+  }, 800);
+}
+window.addEventListener("online", () => {
+  if (isPushActive() && pushState.pendingSync) schedulePushSync();
+});
+
+async function enablePush() {
+  if (isPushActive()) {
+    toast("Los avisos ya están activados en este equipo.");
+    return;
+  }
+  if (!pushSupported()) {
+    // Sin push en esta ventana: permiso local como antes, sin prometer de más.
+    const result = await requestNotifPermission();
+    renderNotifStatus();
+    if (result === "granted") {
+      const ok = await showNotification("Mi Pastillero", "Listo: te avisaré a la hora de cada toma mientras la app esté viva.");
+      toast(ok
+        ? "Notificaciones activadas en este equipo. Aquí no se pueden activar los avisos con la app cerrada; usa el respaldo del calendario."
+        : "Permiso aceptado, pero el aviso no se mostró. Revisa los ajustes de notificaciones del equipo.");
+    } else if (result === "unsupported") {
+      $("#install-help").innerHTML = installHelpHtml();
+      $("#install-help").hidden = false;
+      $("#install-card").scrollIntoView({ behavior: "smooth" });
+      toast("Primero instala la app con el paso 1.");
+    } else {
+      toast("El permiso no quedó activado. Revisa los pasos de abajo.");
+    }
+    return;
+  }
+  const btn = $("#enable-notif");
+  btn.disabled = true;
+  btn.textContent = "Activando…";
+  let createdSub = null;
+  try {
+    const permission = await requestNotifPermission();
+    if (permission !== "granted") {
+      toast(permission === "denied"
+        ? "El permiso quedó bloqueado, así que no se activaron los avisos. Abajo están los pasos para desbloquearlo."
+        : "No se activaron los avisos: hay que aceptar el permiso cuando el equipo lo pida.");
+      return;
+    }
+    const { key } = await pushFetch("/vapid-public-key");
+    if (!key || typeof key !== "string") throw new Error("sin clave");
+    const reg = await readyRegistration();
+    if (!reg?.pushManager) throw new Error("sin service worker");
+    const { sub, created } = await subscribePush(reg, urlBase64ToUint8Array(key));
+    if (created) createdSub = sub;
+    await registerWithServer(sub);
+    toast(`Avisos activados. Te avisaremos ${advancePhrase()}, aunque la app esté cerrada. Toca «Probar un aviso» para confirmar.`);
+  } catch {
+    // Si el servidor no respondió, no dejamos una suscripción huérfana.
+    if (createdSub) await createdSub.unsubscribe().catch(() => false);
+    toast("No pudimos activar los avisos. Revisa tu conexión e inténtalo de nuevo; tus pastillas siguen guardadas en tu teléfono.");
+  } finally {
+    renderNotifStatus();
+  }
+}
+
+async function disablePush() {
+  if (!isPushActive()) return;
+  if (!confirm("¿Desactivar los avisos? La app solo podrá avisarte mientras esté abierta. El respaldo del calendario quedará como esté.")) return;
+  const btn = $("#disable-notif");
+  btn.disabled = true;
+  btn.textContent = "Desactivando…";
+  let serverOk = true;
+  try {
+    await pushFetch("/unsubscribe", { endpoint: pushState.endpoint, token: ensurePushToken() });
+  } catch {
+    serverOk = false;
+  }
+  try {
+    const reg = await readyRegistration();
+    const sub = await reg?.pushManager?.getSubscription();
+    if (sub) await sub.unsubscribe();
+  } catch { /* el equipo ya no recibirá avisos aunque esto falle */ }
+  pushState.active = false;
+  pushState.endpoint = null;
+  pushState.pendingSync = false;
+  savePushState();
+  renderNotifStatus();
+  toast(serverOk
+    ? "Avisos desactivados. La app solo avisará mientras esté abierta."
+    : "Avisos desactivados en este teléfono. No pudimos avisar al servidor, pero este equipo ya no recibirá avisos.");
+}
+
+async function testNotification() {
+  if (isPushActive()) {
+    const btn = $("#test-notif");
+    btn.disabled = true;
+    btn.textContent = "Enviando…";
+    try {
+      try {
+        await pushFetch("/test", { endpoint: pushState.endpoint, token: ensurePushToken() });
+      } catch (err) {
+        if (err.status !== 404 && err.status !== 410) throw err;
+        await syncWithServer();
+        if (!isPushActive()) throw err;
+        await pushFetch("/test", { endpoint: pushState.endpoint, token: ensurePushToken() });
+      }
+      toast("Aviso de prueba enviado desde el servidor. ¿Te llegó? Puede tardar unos segundos.");
+    } catch {
+      toast("No pudimos enviar el aviso de prueba. Revisa tu conexión e inténtalo de nuevo; si sigue fallando, desactiva los avisos y vuelve a activarlos.");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Probar un aviso";
+      renderNotifStatus();
+    }
+    return;
+  }
+  const result = await requestNotifPermission();
+  renderNotifStatus();
+  if (result === "unsupported") return toast("Primero instala la app con el paso 1.");
+  if (result !== "granted") return toast("Primero hay que aceptar el permiso de notificaciones.");
+  const ok = await showNotification("Hora de tu pastilla (prueba)", "Así se verá el aviso cuando toque una toma.");
+  if (state.settings.vibrate && navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  toast(ok ? "Aviso de prueba enviado. ¿Te llegó?" : "No se pudo mostrar el aviso en este equipo.");
+}
+
+// Al abrir: si había suscripción guardada, se confirma contra el estado real
+// del navegador y se resincronizan horarios, zona y anticipación.
+async function verifyPushOnOpen() {
+  if (!pushState.active || !pushState.endpoint) return;
+  if (!pushSupported()) return; // otra ventana: no tocar el estado guardado
+  try {
+    const reg = await readyRegistration();
+    if (!reg?.pushManager) return;
+    const sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      pushState.active = false;
+      pushState.endpoint = null;
+      pushState.pendingSync = false;
+      savePushState();
+      renderNotifStatus();
+      return;
+    }
+    if (sub.endpoint !== pushState.endpoint) await registerWithServer(sub);
+    else await syncWithServer();
+  } catch {
+    if (isPushActive()) {
+      pushState.pendingSync = true;
+      savePushState();
+    }
+  }
+  renderNotifStatus();
+}
+
+function renderHonestText() {
+  const el = $("#honest-text");
+  if (!el) return;
+  el.innerHTML = `Con los avisos activados, nuestro servidor te avisa <strong>aunque la app esté cerrada</strong>: ${advancePhrase()}. Al servidor solo le llegan tus <strong>horarios, días, zona horaria y anticipación</strong>; nunca el nombre, la dosis ni la nota de tus pastillas: eso queda solo en tu teléfono. Sin los avisos activados, la app solo puede avisarte mientras el teléfono la mantiene viva, y el respaldo confiable es el <strong>calendario del teléfono</strong> (abajo).`;
 }
 
 function installHelpHtml() {
@@ -446,8 +881,8 @@ function renderInstallStatus() {
   const btn = $("#install-app");
   const help = $("#install-help");
   if (isStandalone()) {
-    status.textContent = "✅ Ya está instalada en este equipo. Ahora activa las notificaciones en el paso 2.";
-    btn.textContent = "Ya instalada ✓";
+    status.textContent = "Ya está instalada en este equipo. Ahora activa las notificaciones en el paso 2.";
+    btn.textContent = "Ya instalada";
     btn.disabled = true;
     help.hidden = true;
     return;
@@ -527,22 +962,38 @@ function notifHelpHtml() {
 function renderNotifStatus() {
   const el = $("#notif-status");
   const help = $("#notif-help");
+  const enableBtn = $("#enable-notif");
+  const disableBtn = $("#disable-notif");
+  renderHonestText();
+  disableBtn.hidden = !isPushActive();
+  disableBtn.disabled = false;
+  disableBtn.textContent = "Desactivar avisos";
   if (!("Notification" in window)) {
     el.textContent = isIOS && !isStandalone()
       ? "En este equipo primero hay que instalar la app (paso 1); después podrás activar los avisos aquí."
       : "Este navegador no permite notificaciones. Usa el respaldo del calendario de abajo.";
+    enableBtn.disabled = false;
+    enableBtn.textContent = "Activar notificaciones";
     help.innerHTML = notifHelpHtml();
     help.hidden = !help.innerHTML;
     renderDeviceStatus();
     return;
   }
-  const messages = {
-    granted: "✅ Notificaciones activadas en este equipo. Prueba un aviso para confirmar que suena.",
-    denied: "🚫 Las notificaciones están bloqueadas en este equipo. Abajo te digo cómo desbloquearlas.",
-    default: "Todavía no están activadas. Toca el botón y acepta el permiso cuando el equipo lo pida.",
-  };
-  el.textContent = messages[Notification.permission] || messages.default;
-  $("#enable-notif").textContent = Notification.permission === "granted" ? "Notificaciones activadas ✓" : "Activar notificaciones";
+  if (isPushActive() && Notification.permission === "granted") {
+    el.textContent = `Avisos activados: te avisaremos ${advancePhrase()}, aunque la app esté cerrada.`
+      + (pushState.pendingSync ? " No pudimos confirmar tus horarios con el servidor; se reintentará cuando abras la app." : "");
+  } else if (Notification.permission === "granted") {
+    el.textContent = pushSupported()
+      ? "El permiso está aceptado, pero falta activar los avisos con la app cerrada. Toca «Activar notificaciones»."
+      : "Notificaciones activadas en este equipo. Aquí no se pueden activar los avisos con la app cerrada; usa el respaldo del calendario.";
+  } else if (Notification.permission === "denied") {
+    el.textContent = "Las notificaciones están bloqueadas en este equipo. Abajo te digo cómo desbloquearlas.";
+  } else {
+    el.textContent = "Todavía no están activadas. Toca el botón y acepta el permiso cuando el equipo lo pida.";
+  }
+  const active = isPushActive() && Notification.permission === "granted";
+  enableBtn.textContent = active ? "Avisos activados" : "Activar notificaciones";
+  enableBtn.disabled = active;
   help.innerHTML = notifHelpHtml();
   help.hidden = !help.innerHTML;
   renderDeviceStatus();
@@ -555,12 +1006,48 @@ function renderDeviceStatus() {
     ? { granted: "activadas", denied: "bloqueadas", default: "sin activar" }[Notification.permission]
     : "no disponibles en esta ventana";
   const rows = [
-    ["Modo", isStandalone() ? "app instalada" : "página en el navegador"],
-    ["Notificaciones", permission],
-    ["Avisos en segundo plano", swReady ? "listos" : "preparándose…"],
-    ["Conexión segura", window.isSecureContext ? "sí" : "no"],
+    ["Modo", isStandalone() ? "app instalada" : "página en el navegador", isStandalone() ? "good" : "mid"],
+    ["Notificaciones", permission, permission === "activadas" ? "good" : permission === "bloqueadas" ? "bad" : "mid"],
+    ["Avisos con la app cerrada", isPushActive() ? "activados" : pushSupported() ? "sin activar" : "no disponibles aquí", isPushActive() ? "good" : "mid"],
+    ["Conexión segura", window.isSecureContext ? "sí" : "no", window.isSecureContext ? "good" : "bad"],
   ];
-  list.innerHTML = rows.map(([k, v]) => `<li><span aria-hidden="true">•</span><span><b>${k}:</b> ${v}</span></li>`).join("");
+  list.innerHTML = rows.map(([k, v, cls]) =>
+    `<li><span class="dot ${cls}" aria-hidden="true"></span><span><b>${k}:</b> <span class="val">${v}</span></span></li>`).join("");
+  renderAlertStatus();
+}
+
+const BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>';
+const BELL_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8c0 7 3 8 3 8H8"/><path d="M6.3 6.3C6.1 7 6 7.5 6 8c0 7-3 8-3 8h18"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="m3 3 18 18"/></svg>';
+
+function renderAlertStatus() {
+  const card = $("#alert-status");
+  if (!card) return;
+  const advance = Number(state.settings.advance || 0);
+  const advanceText = advance ? `${advance} min antes de cada toma` : "a la hora exacta de cada toma";
+  card.classList.remove("on", "blocked");
+  if (!("Notification" in window)) {
+    $("#alert-icon").innerHTML = BELL_OFF_SVG;
+    $("#alert-title").textContent = "Avisos no disponibles en esta ventana";
+    $("#alert-detail").textContent = "Aquí no se pueden activar notificaciones. Instala la app o usa el respaldo del calendario: ese aviso sí suena con la app cerrada.";
+    return;
+  }
+  if (Notification.permission === "granted") {
+    card.classList.add("on");
+    $("#alert-icon").innerHTML = BELL_SVG;
+    $("#alert-title").textContent = "Avisos activados";
+    $("#alert-detail").textContent = isPushActive()
+      ? `Te avisaré ${advancePhrase()}, aunque la app esté cerrada. Al servidor solo le llegan tus horarios, sin nombres de pastillas.`
+      : `Te avisaré ${advanceText} mientras el teléfono mantenga viva la app. Para que suene con la app cerrada, activa los avisos en «Avisos» o usa el respaldo del calendario.`;
+  } else if (Notification.permission === "denied") {
+    card.classList.add("blocked");
+    $("#alert-icon").innerHTML = BELL_OFF_SVG;
+    $("#alert-title").textContent = "Avisos bloqueados";
+    $("#alert-detail").textContent = "El permiso quedó bloqueado en este equipo, así que no sonará ningún aviso de la app. En «Avisos» están los pasos para desbloquearlo.";
+  } else {
+    $("#alert-icon").innerHTML = BELL_OFF_SVG;
+    $("#alert-title").textContent = "Avisos sin activar";
+    $("#alert-detail").textContent = "Todavía no aceptaste el permiso, así que la app no puede avisarte. Actívalos en «Avisos» o usa el respaldo del calendario.";
+  }
 }
 
 async function requestNotifPermission() {
@@ -573,33 +1060,17 @@ async function requestNotifPermission() {
   }
 }
 
-$("#enable-notif").addEventListener("click", async () => {
-  const result = await requestNotifPermission();
-  renderNotifStatus();
-  if (result === "granted") {
-    const ok = await showNotification("Mi Pastillero", "Listo: te avisaré a la hora de cada toma.");
-    toast(ok ? "Notificaciones activadas. Te envié un aviso de prueba." : "Permiso aceptado, pero el aviso no se mostró. Revisa los ajustes de notificaciones del equipo.");
-  } else if (result === "unsupported") {
-    $("#install-help").innerHTML = installHelpHtml();
-    $("#install-help").hidden = false;
-    $("#install-card").scrollIntoView({ behavior: "smooth" });
-    toast("Primero instala la app con el paso 1.");
-  } else {
-    toast("El permiso no quedó activado. Revisa los pasos de abajo.");
-  }
-});
+$("#enable-notif").addEventListener("click", () => { enablePush(); });
+$("#test-notif").addEventListener("click", () => { testNotification(); });
+$("#disable-notif").addEventListener("click", () => { disablePush(); });
 
-$("#test-notif").addEventListener("click", async () => {
-  const result = await requestNotifPermission();
+$("#advance").addEventListener("change", (e) => {
+  state.settings.advance = Number(e.target.value);
+  save();
+  renderToday();
   renderNotifStatus();
-  if (result === "unsupported") return toast("Primero instala la app con el paso 1.");
-  if (result !== "granted") return toast("Primero hay que aceptar el permiso de notificaciones.");
-  const ok = await showNotification("💊 Hora de tu pastilla (prueba)", "Así se verá el aviso cuando toque una toma.");
-  if (state.settings.vibrate && navigator.vibrate) navigator.vibrate([200, 100, 200]);
-  toast(ok ? "Aviso de prueba enviado. ¿Te llegó?" : "No se pudo mostrar el aviso en este equipo.");
+  schedulePushSync();
 });
-
-$("#advance").addEventListener("change", (e) => { state.settings.advance = Number(e.target.value); save(); renderToday(); });
 $("#vibrate").addEventListener("change", (e) => { state.settings.vibrate = e.target.checked; save(); });
 
 function checkReminders() {
@@ -609,6 +1080,13 @@ function checkReminders() {
   for (const key of Object.keys(state.settings.notified)) {
     if (!key.startsWith(dateKey(now))) delete state.settings.notified[key];
   }
+  // Con push activo avisa el servidor (antes y a la hora): el temporizador
+  // local no duplica el aviso. No se marca como avisado, así que si la
+  // persona desactiva el push dentro de la ventana, el aviso local aún sale.
+  if (isPushActive()) {
+    renderToday();
+    return;
+  }
   for (const dose of dosesForDay(now)) {
     if (isTaken(dose.med.id, dose.time)) continue;
     const notifyAt = new Date(dose.at.getTime() - advance * 60000);
@@ -616,7 +1094,7 @@ function checkReminders() {
     if (now >= notifyAt && now <= new Date(dose.at.getTime() + 60 * 60000) && !state.settings.notified[key]) {
       state.settings.notified[key] = now.toISOString();
       save();
-      showNotification(`💊 Hora de tu pastilla: ${dose.med.name}`,
+      showNotification(`Hora de tu pastilla: ${dose.med.name}`,
         `${dose.med.dose || "1 tableta"} · ${formatTime(dose.time)}${dose.med.note ? ` · ${dose.med.note}` : ""}`);
       if (state.settings.vibrate && navigator.vibrate) navigator.vibrate([200, 100, 200]);
     }
@@ -664,7 +1142,7 @@ $("#export-calendar").addEventListener("click", () => {
         `DTSTAMP:${stamp}`,
         `DTSTART:${icsLocal(start)}`,
         `RRULE:FREQ=WEEKLY;BYDAY=${med.days.map((d) => ICS_DAYS[d]).join(",")}`,
-        `SUMMARY:${icsEscape(`💊 Tomar ${med.name}`)}`,
+        `SUMMARY:${icsEscape(`Tomar ${med.name}`)}`,
         `DESCRIPTION:${icsEscape(`${med.dose || "1 tableta"} · ${med.tag}${med.note ? ` · ${med.note}` : ""}`)}`,
         "BEGIN:VALARM",
         "ACTION:DISPLAY",
@@ -711,6 +1189,7 @@ $("#import-backup").addEventListener("change", async (e) => {
     state.logs = data.logs && typeof data.logs === "object" ? data.logs : {};
     save();
     renderAll();
+    schedulePushSync();
     toast("Respaldo restaurado.");
   } catch {
     toast("Ese archivo no es un respaldo válido de Mi Pastillero.");
@@ -726,12 +1205,17 @@ function renderAll() {
 }
 
 buildStaticFormParts();
+const urlParams = new URLSearchParams(location.search);
+if (urlParams.get("tema") === "oscuro") state.settings.theme = "dark";
+if (urlParams.get("tema") === "claro") state.settings.theme = "light";
 applyAppearance();
+if (["hoy", "pastillas", "avisos"].includes(urlParams.get("vista"))) showView(urlParams.get("vista"));
 $("#advance").value = String(state.settings.advance ?? 5);
 $("#vibrate").checked = Boolean(state.settings.vibrate);
 $("#year").textContent = new Date().getFullYear();
 save();
 renderAll();
 checkReminders();
+verifyPushOnOpen();
 setInterval(checkReminders, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) checkReminders(); });
