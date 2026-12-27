@@ -505,7 +505,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 
 async function showNotification(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const options = { body, icon: "icons/icon-192.png?v=6.1", badge: "icons/icon-192.png?v=6.1", tag: "mi-pastillero", renotify: true };
+  const options = { body, icon: "icons/icon-192.png?v=6.2", badge: "icons/icon-192.png?v=6.2", tag: "mi-pastillero", renotify: true };
   try {
     const reg = swRegistration || await Promise.race([
       navigator.serviceWorker.ready,
@@ -750,8 +750,19 @@ async function flushPendingTaken() {
           dose_at: item.dose_at, taken: item.taken,
         });
       } catch (err) {
-        // 400: esa hora ya no es una toma programada; no reintentar.
-        if (err.status !== 400) throw err;
+        // Nunca descartar en silencio: un 400 puede ser una ventana del
+        // servidor ya corregida. Se conserva en cola con reintento
+        // acotado y aviso visible en Avisos.
+        item.attempts = (item.attempts || 0) + 1;
+        savePushState();
+        renderNotifStatus();
+        if (item.attempts >= 8) {
+          toast("No pudimos avisar al servidor que ya tomaste tu pastilla. Revisa tu conexión y vuelve a abrir la app.");
+          pushState.pendingTaken.shift();
+          savePushState();
+          continue;
+        }
+        throw err;
       }
       pushState.pendingTaken.shift();
       savePushState();
@@ -1064,7 +1075,8 @@ function renderNotifStatus() {
   }
   if (isPushActive() && Notification.permission === "granted") {
     el.textContent = `Avisos activados: te avisaremos ${advancePhrase()}, aunque la app esté cerrada.`
-      + (pushState.pendingSync ? " No pudimos confirmar tus horarios con el servidor; se reintentará cuando abras la app." : "");
+      + (pushState.pendingSync ? " No pudimos confirmar tus horarios con el servidor; se reintentará cuando abras la app." : "")
+      + ((pushState.pendingTaken || []).length ? " Hay una toma marcada sin confirmar con el servidor; se reintentará cuando abras la app." : "");
   } else if (Notification.permission === "granted") {
     el.textContent = pushSupported()
       ? "El permiso está aceptado, pero falta activar los avisos con la app cerrada. Toca «Activar notificaciones»."
@@ -1100,7 +1112,7 @@ function renderDeviceStatus() {
 }
 
 const BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>';
-const BELL_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8c0 7 3 8 3 8H8"/><path d="M6.3 6.3C6.1 7 6 7.5 6 8c0 7-3 8-3 8h18"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="m3 3 18 18"/></svg>';
+const BELL_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8c0 7 3 8 3 8H8"/><path d="M6.3 6.3C6.2 7 6 7.5 6 8c0 7-3 8-3 8h18"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="m3 3 18 18"/></svg>';
 
 function renderAlertStatus() {
   const card = $("#alert-status");
