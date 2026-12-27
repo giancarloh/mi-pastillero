@@ -505,7 +505,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 
 async function showNotification(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const options = { body, icon: "icons/icon-192.png?v=6", badge: "icons/icon-192.png?v=6", tag: "mi-pastillero", renotify: true };
+  const options = { body, icon: "icons/icon-192.png?v=6.1", badge: "icons/icon-192.png?v=6.1", tag: "mi-pastillero", renotify: true };
   try {
     const reg = swRegistration || await Promise.race([
       navigator.serviceWorker.ready,
@@ -728,9 +728,9 @@ window.addEventListener("online", () => {
    para cancelar los seguimientos; al deshacer se reactivan los que
    aún no vencen. Si dos pastillas tocan a la misma hora, solo se
    cancela cuando están marcadas todas las de esa hora. */
-function allTakenAtTime(time) {
-  const doses = dosesForDay().filter((d) => d.time === time);
-  return doses.length > 0 && doses.every((d) => isTaken(d.med.id, d.time));
+function allTakenAtTime(time, base = new Date()) {
+  const doses = dosesForDay(base).filter((d) => d.time === time);
+  return doses.length > 0 && doses.every((d) => isTaken(d.med.id, d.time, base));
 }
 function queueTaken(doseAt, taken) {
   pushState.pendingTaken = (pushState.pendingTaken || []).filter((x) => x.dose_at !== doseAt);
@@ -770,13 +770,16 @@ function syncTakenWithServer(time) {
 function reconcileTakenToday() {
   if (!isPushActive()) return;
   const now = Date.now();
-  const times = [...new Set(dosesForDay().map((d) => d.time))];
-  for (const time of times) {
-    const doseAt = doseDate(time).getTime();
-    // Tomas recientes ya marcadas (ej. marcadas antes de actualizar la app):
-    // avisar al servidor para que no insista con los seguimientos.
-    if (doseAt <= now && doseAt >= now - 2 * 60 * 60 * 1000 && allTakenAtTime(time)) {
-      queueTaken(doseAt, true);
+  const windowStart = now - 24 * 60 * 60 * 1000;
+  // Ventana de 24 h (hoy y ayer): una toma marcada hace horas, incluso
+  // antes de actualizar la app, debe cancelar sus seguimientos.
+  for (const base of [new Date(now), new Date(windowStart)]) {
+    const times = [...new Set(dosesForDay(base).map((d) => d.time))];
+    for (const time of times) {
+      const doseAt = doseDate(time, base).getTime();
+      if (doseAt <= now && doseAt >= windowStart && allTakenAtTime(time, base)) {
+        queueTaken(doseAt, true);
+      }
     }
   }
   flushPendingTaken();
