@@ -7,14 +7,14 @@
   <meta name="description" content="Mi Pastillero: tus pastillas del día y recordatorios para no olvidar ninguna toma. Sin cuentas, tus datos quedan en tu teléfono.">
   <title>Mi Pastillero · Tus pastillas del día</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png?v=5" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=5">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="icon" href="icons/icon-192.png?v=6" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=6">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="icons/icon-192.png?v=5" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="icons/icon-192.png?v=6" alt=""></span>
       <div class="brand-text">
         <h1>Mi <span class="brand-accent">Pastillero</span></h1>
         <p>Tus tomas de hoy, sin olvidos</p>
@@ -145,13 +145,22 @@
             <option value="15">15 minutos antes</option>
           </select>
         </label>
+        <label class="field">
+          <span>Si no marco «Ya la tomé», insistir cada</span>
+          <select id="follow-repeat">
+            <option value="15">15 minutos</option>
+            <option value="30">30 minutos</option>
+            <option value="60">60 minutos</option>
+          </select>
+        </label>
+        <p class="fineprint">Primero avisa a los 30, 45 y 60 minutos de la hora (avisos numerados) y después repite con este ritmo hasta que marques «Ya la tomé», sin cruzarse con la próxima toma.</p>
         <label class="check-row">
           <input type="checkbox" id="vibrate">
           <span>Vibrar cuando llegue la hora (si el teléfono lo permite)</span>
         </label>
         <div class="honest-box">
           <h4>Siendo honestos</h4>
-          <p id="honest-text">Con los avisos activados, nuestro servidor te avisa <strong>aunque la app esté cerrada</strong>: 5 minutos antes de cada toma y también a la hora. Al servidor solo le llegan tus <strong>horarios, días, zona horaria y anticipación</strong>; nunca el nombre, la dosis ni la nota de tus pastillas: eso queda solo en tu teléfono. Sin los avisos activados, la app solo puede avisarte mientras el teléfono la mantiene viva, y el respaldo confiable es el <strong>calendario del teléfono</strong> (abajo).</p>
+          <p id="honest-text">Con los avisos activados, nuestro servidor te avisa <strong>aunque la app esté cerrada</strong>: 5 minutos antes de cada toma y también a la hora. Si no marcas «Ya la tomé», te pregunta de nuevo a los <strong>30, 45 y 60 minutos</strong> (avisos numerados) y después sigue repitiendo con el ritmo que elijas arriba hasta que la marques; en cuanto la marcas, deja de insistir. Al servidor solo le llegan tus <strong>horarios, días, zona horaria y anticipación</strong>; nunca el nombre, la dosis ni la nota de tus pastillas: eso queda solo en tu teléfono. Sin los avisos activados, la app solo puede avisarte mientras el teléfono la mantiene viva, y el respaldo confiable es el <strong>calendario del teléfono</strong> (abajo).</p>
         </div>
       </article>
 
@@ -176,7 +185,7 @@
 
     <footer>
       <p>Mi Pastillero es una herramienta para organizarte. No sustituye la indicación de tu médico ni de tu farmacéutico: confirma siempre nombre, dosis y horarios con tu receta.</p>
-      <p>© <span id="year"></span> Mi Pastillero · Versión 5 · Hecho con
+      <p>© <span id="year"></span> Mi Pastillero · Versión 6 · Hecho con
         <svg class="heart" viewBox="0 0 24 24" fill="currentColor" aria-label="cariño" role="img"><path d="M12 20.5S4 15.5 4 9.8C4 6.9 6.2 5 8.6 5c1.5 0 2.8.8 3.4 2 .6-1.2 1.9-2 3.4-2C17.8 5 20 6.9 20 9.8c0 5.7-8 10.7-8 10.7Z"/></svg>
         por Kai y el Ingeniero</p>
     </footer>
@@ -260,6 +269,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=5" defer></script>
+  <script src="app.js?v=6" defer></script>
 </body>
 </html>

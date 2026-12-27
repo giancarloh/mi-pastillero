@@ -24,6 +24,7 @@ function seedState() {
       theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
       font: "m",
       advance: 5,
+      followRepeat: 30,
       vibrate: true,
       notified: {},
     },
@@ -40,6 +41,7 @@ try {
 }
 state.logs = state.logs || {};
 state.settings.notified = state.settings.notified || {};
+if (![15, 30, 60].includes(state.settings.followRepeat)) state.settings.followRepeat = 30;
 
 function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* almacenamiento no disponible */ }
@@ -323,6 +325,7 @@ function toggleTaken(key, taking) {
   }
   save();
   renderAll();
+  syncTakenWithServer(time);
 }
 
 /* ---------- Mis pastillas ---------- */
@@ -502,7 +505,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 
 async function showNotification(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const options = { body, icon: "icons/icon-192.png?v=5", badge: "icons/icon-192.png?v=5", tag: "mi-pastillero", renotify: true };
+  const options = { body, icon: "icons/icon-192.png?v=6", badge: "icons/icon-192.png?v=6", tag: "mi-pastillero", renotify: true };
   try {
     const reg = swRegistration || await Promise.race([
       navigator.serviceWorker.ready,
@@ -529,10 +532,13 @@ function loadPushState() {
         endpoint: typeof data.endpoint === "string" ? data.endpoint : null,
         active: Boolean(data.active && data.endpoint),
         pendingSync: Boolean(data.pendingSync),
+        pendingTaken: Array.isArray(data.pendingTaken)
+          ? data.pendingTaken.filter((x) => x && Number.isInteger(x.dose_at) && typeof x.taken === "boolean")
+          : [],
       };
     }
   } catch { /* almacenamiento no disponible */ }
-  return { token: null, endpoint: null, active: false, pendingSync: false };
+  return { token: null, endpoint: null, active: false, pendingSync: false, pendingTaken: [] };
 }
 let pushState = loadPushState();
 
@@ -581,13 +587,21 @@ function pushSchedules() {
 function pushTimezone() {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
 }
+function followRepeatMinutes() {
+  return [15, 30, 60].includes(state.settings.followRepeat) ? state.settings.followRepeat : 30;
+}
 function pushPayloadBase() {
   return {
     token: ensurePushToken(),
     timezone: pushTimezone(),
     advance: advanceMinutes(),
+    follow_repeat: followRepeatMinutes(),
     schedules: pushSchedules(),
   };
+}
+function pushPayloadHash() {
+  const { token, ...rest } = pushPayloadBase();
+  return JSON.stringify(rest);
 }
 
 async function pushFetch(path, body) {
@@ -660,13 +674,18 @@ async function registerWithServer(sub) {
   pushState.endpoint = sub.endpoint;
   pushState.active = true;
   pushState.pendingSync = false;
+  pushState.lastSyncHash = pushPayloadHash();
   savePushState();
 }
 async function syncWithServer() {
   if (!isPushActive()) return;
+  // Sin cambios de horarios/ajustes no se re-sincroniza: el servidor ya
+  // tiene los eventos calculados (los seguimientos son muchos).
+  if (!pushState.pendingSync && pushState.lastSyncHash === pushPayloadHash()) return;
   try {
     await pushFetch("/sync", { endpoint: pushState.endpoint, ...pushPayloadBase() });
     pushState.pendingSync = false;
+    pushState.lastSyncHash = pushPayloadHash();
     savePushState();
   } catch (err) {
     // Si el servidor ya no conoce este equipo, se registra de nuevo completo.
@@ -701,7 +720,67 @@ function schedulePushSync() {
 }
 window.addEventListener("online", () => {
   if (isPushActive() && pushState.pendingSync) schedulePushSync();
+  flushPendingTaken();
 });
+
+/* ---------- Seguimiento +30/+45/+60 ----------
+   Al marcar «Ya la tomé» se avisa al servidor solo la hora de la toma
+   para cancelar los seguimientos; al deshacer se reactivan los que
+   aún no vencen. Si dos pastillas tocan a la misma hora, solo se
+   cancela cuando están marcadas todas las de esa hora. */
+function allTakenAtTime(time) {
+  const doses = dosesForDay().filter((d) => d.time === time);
+  return doses.length > 0 && doses.every((d) => isTaken(d.med.id, d.time));
+}
+function queueTaken(doseAt, taken) {
+  pushState.pendingTaken = (pushState.pendingTaken || []).filter((x) => x.dose_at !== doseAt);
+  pushState.pendingTaken.push({ dose_at: doseAt, taken });
+  savePushState();
+}
+let flushingTaken = false;
+async function flushPendingTaken() {
+  if (!isPushActive() || flushingTaken || !(pushState.pendingTaken || []).length) return;
+  flushingTaken = true;
+  try {
+    while (pushState.pendingTaken.length) {
+      const item = pushState.pendingTaken[0];
+      try {
+        await pushFetch("/taken", {
+          endpoint: pushState.endpoint, token: ensurePushToken(),
+          dose_at: item.dose_at, taken: item.taken,
+        });
+      } catch (err) {
+        // 400: esa hora ya no es una toma programada; no reintentar.
+        if (err.status !== 400) throw err;
+      }
+      pushState.pendingTaken.shift();
+      savePushState();
+    }
+  } catch {
+    // Sin conexión: queda en cola y se reintenta al abrir o al volver la red.
+  } finally {
+    flushingTaken = false;
+  }
+}
+function syncTakenWithServer(time) {
+  if (!isPushActive()) return;
+  queueTaken(doseDate(time).getTime(), allTakenAtTime(time));
+  flushPendingTaken();
+}
+function reconcileTakenToday() {
+  if (!isPushActive()) return;
+  const now = Date.now();
+  const times = [...new Set(dosesForDay().map((d) => d.time))];
+  for (const time of times) {
+    const doseAt = doseDate(time).getTime();
+    // Tomas recientes ya marcadas (ej. marcadas antes de actualizar la app):
+    // avisar al servidor para que no insista con los seguimientos.
+    if (doseAt <= now && doseAt >= now - 2 * 60 * 60 * 1000 && allTakenAtTime(time)) {
+      queueTaken(doseAt, true);
+    }
+  }
+  flushPendingTaken();
+}
 
 async function enablePush() {
   if (isPushActive()) {
@@ -835,6 +914,7 @@ async function verifyPushOnOpen() {
     }
     if (sub.endpoint !== pushState.endpoint) await registerWithServer(sub);
     else await syncWithServer();
+    reconcileTakenToday();
   } catch {
     if (isPushActive()) {
       pushState.pendingSync = true;
@@ -847,7 +927,7 @@ async function verifyPushOnOpen() {
 function renderHonestText() {
   const el = $("#honest-text");
   if (!el) return;
-  el.innerHTML = `Con los avisos activados, nuestro servidor te avisa <strong>aunque la app esté cerrada</strong>: ${advancePhrase()}. Al servidor solo le llegan tus <strong>horarios, días, zona horaria y anticipación</strong>; nunca el nombre, la dosis ni la nota de tus pastillas: eso queda solo en tu teléfono. Sin los avisos activados, la app solo puede avisarte mientras el teléfono la mantiene viva, y el respaldo confiable es el <strong>calendario del teléfono</strong> (abajo).`;
+  el.innerHTML = `Con los avisos activados, nuestro servidor te avisa <strong>aunque la app esté cerrada</strong>: ${advancePhrase()}. Si no marcas «Ya la tomé», te pregunta de nuevo a los <strong>30, 45 y 60 minutos</strong> (avisos numerados) y después sigue repitiendo cada <strong>${followRepeatMinutes()} minutos</strong> hasta que la marques; en cuanto la marcas, deja de insistir. Al servidor solo le llegan tus <strong>horarios, días, zona horaria y anticipación</strong>; nunca el nombre, la dosis ni la nota de tus pastillas: eso queda solo en tu teléfono. Sin los avisos activados, la app solo puede avisarte mientras el teléfono la mantiene viva, y el respaldo confiable es el <strong>calendario del teléfono</strong> (abajo).`;
 }
 
 function installHelpHtml() {
@@ -1072,6 +1152,12 @@ $("#advance").addEventListener("change", (e) => {
   schedulePushSync();
 });
 $("#vibrate").addEventListener("change", (e) => { state.settings.vibrate = e.target.checked; save(); });
+$("#follow-repeat").addEventListener("change", (e) => {
+  state.settings.followRepeat = Number(e.target.value);
+  save();
+  renderNotifStatus();
+  schedulePushSync();
+});
 
 function checkReminders() {
   const now = new Date();
@@ -1211,6 +1297,7 @@ if (urlParams.get("tema") === "claro") state.settings.theme = "light";
 applyAppearance();
 if (["hoy", "pastillas", "avisos"].includes(urlParams.get("vista"))) showView(urlParams.get("vista"));
 $("#advance").value = String(state.settings.advance ?? 5);
+$("#follow-repeat").value = String(followRepeatMinutes());
 $("#vibrate").checked = Boolean(state.settings.vibrate);
 $("#year").textContent = new Date().getFullYear();
 save();
