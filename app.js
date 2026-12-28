@@ -30,6 +30,8 @@ function seedState() {
       font: "m",
       advance: 5,
       followRepeat: 30,
+      monitorName: "",
+      monitorDelay: 60,
       vibrate: true,
       notified: {},
     },
@@ -66,6 +68,8 @@ function normalizeCategories(list, meds = []) {
   return out;
 }
 if (![15, 30, 60].includes(state.settings.followRepeat)) state.settings.followRepeat = 30;
+if (![30, 60, 120].includes(state.settings.monitorDelay)) state.settings.monitorDelay = 60;
+if (typeof state.settings.monitorName !== "string") state.settings.monitorName = "";
 
 function save() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* almacenamiento no disponible */ }
@@ -125,9 +129,10 @@ function applyAppearance() {
   const dark = state.settings.theme === "dark";
   $("#theme-switch").setAttribute("aria-checked", String(dark));
   $("#theme-switch").setAttribute("aria-label", dark ? "Modo oscuro activado. Tocar para modo claro" : "Modo claro activado. Tocar para modo oscuro");
-  const range = $("#font-range");
-  range.value = String(Math.max(0, FONT_STEPS.indexOf(state.settings.font)));
-  range.setAttribute("aria-valuetext", FONT_LABELS[state.settings.font] || FONT_LABELS.m);
+  const font = FONT_STEPS.includes(state.settings.font) ? state.settings.font : "m";
+  $("#font-switch").dataset.active = String(FONT_STEPS.indexOf(font));
+  document.querySelectorAll("[data-font-btn]").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.fontBtn === font)));
   document.querySelector('meta[name="theme-color"]').content =
     dark ? "#232030" : "#7c3aed";
 }
@@ -135,10 +140,11 @@ $("#theme-switch").addEventListener("click", () => {
   state.settings.theme = state.settings.theme === "dark" ? "light" : "dark";
   save(); applyAppearance();
 });
-$("#font-range").addEventListener("input", (e) => {
-  state.settings.font = FONT_STEPS[Number(e.target.value)] || "m";
-  save(); applyAppearance();
-});
+document.querySelectorAll("[data-font-btn]").forEach((b) =>
+  b.addEventListener("click", () => {
+    state.settings.font = FONT_STEPS.includes(b.dataset.fontBtn) ? b.dataset.fontBtn : "m";
+    save(); applyAppearance();
+  }));
 
 /* ---------- Navegación ---------- */
 function showView(name) {
@@ -151,6 +157,9 @@ function showView(name) {
   for (const viewName of ["hoy", "pastillas", "avisos"]) {
     $(`#view-${viewName}`).hidden = viewName !== name;
   }
+  const inviteView = $("#view-monitor-invite");
+  if (inviteView) inviteView.hidden = true;
+  if (name === "avisos" && typeof refreshMonitorList === "function") refreshMonitorList();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 document.querySelectorAll("[data-view]").forEach((btn) => {
@@ -165,6 +174,8 @@ const STATUS_ICONS = {
   overdue: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v9"/><circle cx="12" cy="18" r="1.4" fill="currentColor" stroke="none"/></svg>',
   upcoming: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>',
 };
+const NOTE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v15H5Z"/><path d="M16 3v3h3"/><path d="M8.5 11h7M8.5 15h5"/></svg>';
+const STOCK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><circle cx="9" cy="8" r="1.6"/><circle cx="15" cy="8" r="1.6"/><circle cx="9" cy="13" r="1.6"/><circle cx="15" cy="13" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>';
 
 function doseStatus(dose, now = new Date()) {
   if (isTaken(dose.med.id, dose.time)) return { key: "taken", label: "Tomada", cls: "ok" };
@@ -275,7 +286,9 @@ function renderHero(doses, takenCount, overdue, now) {
 
 function renderToday() {
   const now = new Date();
-  $("#today-label").textContent = `Hoy · ${DAY_NAMES[now.getDay()]} ${now.getDate()} de ${MONTHS[now.getMonth()]}`;
+  const dayName = DAY_NAMES[now.getDay()];
+  $("#today-date-text").textContent =
+    `${dayName[0].toUpperCase()}${dayName.slice(1)}, ${now.getDate()} de ${MONTHS[now.getMonth()]}`;
   const doses = dosesForDay(now);
   const takenCount = doses.filter((d) => isTaken(d.med.id, d.time)).length;
   const overdue = doses.filter((d) => doseStatus(d, now).key === "overdue");
@@ -302,10 +315,14 @@ function renderToday() {
   list.innerHTML = doses.map((dose) => {
     const st = doseStatus(dose, now);
     const med = dose.med;
-    const stockChip = med.stock === 0
-      ? `<span class="chip danger">Sin pastillas registradas</span>`
-      : med.stock != null && med.stock <= 5
-        ? `<span class="chip warn">Te quedan ${med.stock}</span>` : "";
+    const stockFact = med.stock === 0
+      ? `<span class="dose-fact stock danger">${STOCK_ICON}<span>Sin pastillas registradas</span></span>`
+      : med.stock != null
+        ? `<span class="dose-fact stock${med.stock <= 5 ? " warn" : ""}">${STOCK_ICON}<span>Te quedan <strong>${med.stock}</strong></span></span>` : "";
+    const noteFact = med.note
+      ? `<span class="dose-fact note">${NOTE_ICON}<span>${esc(med.note)}</span></span>` : "";
+    const facts = noteFact || stockFact
+      ? `<div class="dose-facts">${noteFact}${stockFact}</div>` : "";
     return `<article class="dose-card ${st.key}" style="--pill:${esc(med.color)}">
       <span class="tl-dot" aria-hidden="true">${STATUS_ICONS[st.key]}</span>
       <div class="pill-badge">${pillSvg()}</div>
@@ -314,12 +331,11 @@ function renderToday() {
           <span class="dose-time">${formatTime(dose.time)}</span>
           <span class="chip ${st.cls}">${STATUS_ICONS[st.key]}${st.label}</span>
           ${med.example ? `<span class="chip">Ejemplo</span>` : ""}
-          ${stockChip}
         </div>
         <p class="dose-name">${esc(med.name)}</p>
         <p class="muted">${esc(med.dose || "1 tableta")} · <span class="chip tag">${esc(med.tag)}</span></p>
-        ${med.note ? `<p class="muted">${esc(med.note)}</p>` : ""}
       </div>
+      ${facts}
       <div class="dose-actions">
         ${st.key === "taken"
           ? `<button type="button" class="btn taken-btn" data-untake="${med.id}|${dose.time}">Tomada · Deshacer</button>`
@@ -584,7 +600,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 
 async function showNotification(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const options = { body, icon: "icons/icon-192.png?v=6.3", badge: "icons/icon-192.png?v=6.3", tag: "mi-pastillero", renotify: true };
+  const options = { body, icon: "icons/icon-192.png?v=6.4", badge: "icons/icon-192.png?v=6.4", tag: "mi-pastillero", renotify: true };
   try {
     const reg = swRegistration || await Promise.race([
       navigator.serviceWorker.ready,
@@ -669,12 +685,20 @@ function pushTimezone() {
 function followRepeatMinutes() {
   return [15, 30, 60].includes(state.settings.followRepeat) ? state.settings.followRepeat : 30;
 }
+function monitorDelayMinutes() {
+  return [30, 60, 120].includes(state.settings.monitorDelay) ? state.settings.monitorDelay : 60;
+}
+function monitorDisplayName() {
+  return String(state.settings.monitorName || "").trim().replace(/\s+/g, " ").slice(0, 40);
+}
 function pushPayloadBase() {
   return {
     token: ensurePushToken(),
     timezone: pushTimezone(),
     advance: advanceMinutes(),
     follow_repeat: followRepeatMinutes(),
+    monitor_name: monitorDisplayName(),
+    monitor_delay: monitorDelayMinutes(),
     schedules: pushSchedules(),
   };
 }
@@ -1017,10 +1041,262 @@ async function verifyPushOnOpen() {
   renderNotifStatus();
 }
 
+
+/* ---------- Monitor: persona de confianza ----------
+   Invitación de un solo uso (7 días). El monitor acepta en su teléfono y
+   recibe UN push si la toma no se marca en el plazo elegido, y el cierre
+   cuando se marca. Sin cuentas ni números de teléfono. Al servidor solo
+   viaja el nombre para mostrar que la persona escribe para esto. */
+const MONITOR_STORAGE_KEY = "miPastillero.monitor.v1";
+let monitorRole = (() => {
+  try {
+    const data = JSON.parse(localStorage.getItem(MONITOR_STORAGE_KEY) || "null");
+    if (data && typeof data.token === "string" && data.token) return data;
+  } catch { /* almacenamiento no disponible */ }
+  return null;
+})();
+function saveMonitorRole() {
+  try {
+    if (monitorRole) localStorage.setItem(MONITOR_STORAGE_KEY, JSON.stringify(monitorRole));
+    else localStorage.removeItem(MONITOR_STORAGE_KEY);
+  } catch { /* almacenamiento no disponible */ }
+}
+function ensureMonitorToken() {
+  if (!monitorRole?.token) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    monitorRole = { ...(monitorRole || {}), token: [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("") };
+    saveMonitorRole();
+  }
+  return monitorRole.token;
+}
+const EYE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+let monitorInviteUrl = "";
+
+function renderMonitorRole() {
+  const box = $("#monitor-role");
+  if (!box) return;
+  const active = Boolean(monitorRole?.endpoint && monitorRole?.ownerName);
+  box.hidden = !active;
+  if (active) {
+    $("#monitor-role-text").textContent =
+      `Eres monitor de ${monitorRole.ownerName}: te avisaremos si no marca su toma a tiempo.`;
+  }
+}
+
+async function refreshMonitorList() {
+  const list = $("#monitor-list");
+  if (!list) return;
+  renderMonitorRole();
+  if (!isPushActive()) {
+    list.innerHTML = "";
+    $("#monitor-note").textContent = "Primero activa tus avisos en el paso 2; después podrás invitar a tu monitor.";
+    return;
+  }
+  try {
+    const data = await pushFetch("/monitor/list", { endpoint: pushState.endpoint, token: ensurePushToken() });
+    const monitors = Array.isArray(data.monitors) ? data.monitors : [];
+    list.innerHTML = monitors.map((m, i) => `
+      <div class="monitor-row">
+        <div class="who"><span class="monitor-avatar">${EYE_SVG}</span>
+          <div><p>Monitor ${i + 1}</p><p class="muted">Activo desde el ${new Date(m.created_at).toLocaleDateString("es")}</p></div>
+        </div>
+        <button type="button" class="btn small" data-remove-monitor="${esc(m.id)}">Quitar</button>
+      </div>`).join("");
+    list.querySelectorAll("[data-remove-monitor]").forEach((btn) =>
+      btn.addEventListener("click", async () => {
+        if (!confirm("¿Quitar a este monitor? Ya no recibirá avisos de tus tomas.")) return;
+        btn.disabled = true;
+        try {
+          await pushFetch("/monitor/remove", {
+            endpoint: pushState.endpoint, token: ensurePushToken(), monitor_id: btn.dataset.removeMonitor,
+          });
+          toast("Monitor quitado.");
+          refreshMonitorList();
+        } catch {
+          btn.disabled = false;
+          toast("No pudimos quitarlo. Revisa tu conexión e inténtalo de nuevo.");
+        }
+      }));
+    $("#monitor-note").textContent = monitors.length >= 3
+      ? "Ya tienes 3 monitores, el máximo. Quita uno si quieres invitar a otra persona."
+      : `Puedes tener hasta 3 monitores (${monitors.length} activo${monitors.length === 1 ? "" : "s"}${data.pending_invites ? `, ${data.pending_invites} invitación${data.pending_invites === 1 ? "" : "es"} sin usar` : ""}) y quitarlos cuando quieras.`;
+    $("#monitor-invite").disabled = monitors.length >= 3;
+  } catch {
+    list.innerHTML = "";
+    $("#monitor-note").textContent = "No pudimos revisar tus monitores. Revisa tu conexión y vuelve a abrir Avisos.";
+  }
+}
+
+async function createMonitorInvite() {
+  const name = monitorDisplayName();
+  if (!name) {
+    toast("Escribe tu nombre para el aviso: así sabrá tu monitor de quién es.");
+    $("#monitor-name").focus();
+    return;
+  }
+  if (!isPushActive()) {
+    toast("Primero activa tus avisos en el paso 2.");
+    $("#enable-notif").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  const btn = $("#monitor-invite");
+  btn.disabled = true;
+  btn.textContent = "Creando enlace…";
+  try {
+    await syncWithServer().catch(() => {});
+    const data = await pushFetch("/monitor/invite", {
+      endpoint: pushState.endpoint, token: ensurePushToken(),
+      monitor_name: name, monitor_delay: monitorDelayMinutes(),
+    });
+    monitorInviteUrl = `${location.origin}${location.pathname}?monitor=${encodeURIComponent(data.invite_token)}`;
+    $("#monitor-invite-link").textContent = monitorInviteUrl;
+    $("#monitor-invite-box").hidden = false;
+    $("#monitor-invite-box").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    toast("Enlace creado: compártelo con tu monitor.");
+    refreshMonitorList();
+  } catch (err) {
+    toast(err.status === 409
+      ? "Ya tienes 3 monitores, el máximo."
+      : "No pudimos crear el enlace. Revisa tu conexión e inténtalo de nuevo.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Invitar a un monitor";
+  }
+}
+
+async function shareMonitorInvite() {
+  if (!monitorInviteUrl) return;
+  const text = `Hola, te invito a ser mi monitor en Mi Pastillero: si no marco mi toma a tiempo, te llegará un aviso. Abre este enlace y acepta: ${monitorInviteUrl}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: "Mi Pastillero · Monitor", text, url: monitorInviteUrl }); return; }
+    catch { /* cancelado o no disponible: copiar */ }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Invitación copiada. Pégala en WhatsApp o donde quieras.");
+  } catch {
+    toast(`Copia este enlace: ${monitorInviteUrl}`);
+  }
+}
+
+async function leaveMonitorRole() {
+  if (!monitorRole?.endpoint) return;
+  if (!confirm(`¿Dejar de ser monitor de ${monitorRole.ownerName || "esta persona"}? Ya no recibirás avisos de sus tomas.`)) return;
+  try {
+    await pushFetch("/monitor/leave", { endpoint: monitorRole.endpoint, token: ensureMonitorToken() });
+  } catch { /* se borra local igual; el servidor dejará de enviar a este equipo al fallar */ }
+  monitorRole = null;
+  saveMonitorRole();
+  renderMonitorRole();
+  toast("Listo: ya no eres monitor. No recibirás más avisos de esas tomas.");
+}
+
+/* Pantalla de aceptar invitación (?monitor=TOKEN) */
+let pendingInviteToken = "";
+async function showMonitorInvite(token) {
+  pendingInviteToken = token;
+  for (const viewName of ["hoy", "pastillas", "avisos"]) $(`#view-${viewName}`).hidden = true;
+  $("#view-monitor-invite").hidden = false;
+  window.scrollTo({ top: 0 });
+  try {
+    const data = await pushFetch("/monitor/invite-info", { invite_token: token });
+    $("#monitor-invite-detail").innerHTML =
+      `<strong>${esc(data.display_name)}</strong> te invita a ser su monitor. Si pasan <strong>${data.monitor_delay_min} minutos</strong> sin que marque «Ya la tomé», te llegará un aviso a este teléfono.`;
+    $("#monitor-accept").disabled = false;
+  } catch {
+    $("#monitor-invite-detail").textContent =
+      "Esta invitación ya no sirve: venció o ya se usó. Pide un enlace nuevo.";
+    $("#monitor-accept").disabled = true;
+  }
+}
+
+async function acceptMonitorInvite() {
+  const btn = $("#monitor-accept");
+  btn.disabled = true;
+  btn.textContent = "Activando avisos…";
+  try {
+    if (!pushSupported()) {
+      toast(isIOS && !isStandalone()
+        ? "En iPhone primero instala la app desde Safari (Compartir → Añadir a pantalla de inicio) y abre el enlace desde ahí."
+        : "Este navegador no permite avisos. Abre el enlace en Chrome o instala la app.");
+      return;
+    }
+    const permission = await requestNotifPermission();
+    if (permission !== "granted") {
+      toast("Hay que aceptar el permiso de notificaciones para recibir los avisos.");
+      return;
+    }
+    const { key } = await pushFetch("/vapid-public-key");
+    const reg = await readyRegistration();
+    if (!reg?.pushManager) throw new Error("sin service worker");
+    const { sub } = await subscribePush(reg, urlBase64ToUint8Array(key));
+    const data = await pushFetch("/monitor/accept", {
+      invite_token: pendingInviteToken,
+      subscription: subscriptionData(sub),
+      token: ensureMonitorToken(),
+    });
+    monitorRole = { token: ensureMonitorToken(), endpoint: sub.endpoint, ownerName: data.display_name };
+    saveMonitorRole();
+    history.replaceState(null, "", location.pathname);
+    $("#view-monitor-invite").hidden = true;
+    showView("avisos");
+    renderMonitorRole();
+    toast(`Listo: eres monitor de ${data.display_name}. Te avisaremos si no marca su toma en ${data.monitor_delay_min} minutos.`);
+  } catch (err) {
+    toast(err.status === 410
+      ? "Esta invitación ya no sirve: venció o ya se usó. Pide un enlace nuevo."
+      : err.status === 409
+        ? "Ya hay 3 monitores; no se puede agregar otro."
+        : "No pudimos activar los avisos. Revisa tu conexión e inténtalo de nuevo.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Aceptar y activar avisos";
+  }
+}
+
+function initMonitorUi() {
+  const nameInput = $("#monitor-name");
+  const delaySelect = $("#monitor-delay");
+  if (!nameInput || !delaySelect) return;
+  nameInput.value = monitorDisplayName();
+  delaySelect.value = String(monitorDelayMinutes());
+  nameInput.addEventListener("change", () => {
+    state.settings.monitorName = nameInput.value.trim().slice(0, 40);
+    save();
+    schedulePushSync();
+  });
+  delaySelect.addEventListener("change", () => {
+    state.settings.monitorDelay = Number(delaySelect.value);
+    save();
+    schedulePushSync();
+    toast(`Tu monitor recibirá el aviso si no marcas en ${monitorDelayMinutes()} minutos.`);
+  });
+  $("#monitor-invite").addEventListener("click", createMonitorInvite);
+  $("#monitor-share").addEventListener("click", shareMonitorInvite);
+  $("#monitor-copy").addEventListener("click", async () => {
+    if (!monitorInviteUrl) return;
+    try {
+      await navigator.clipboard.writeText(monitorInviteUrl);
+      toast("Enlace copiado.");
+    } catch {
+      toast(`Copia este enlace: ${monitorInviteUrl}`);
+    }
+  });
+  $("#monitor-leave").addEventListener("click", leaveMonitorRole);
+  $("#monitor-accept").addEventListener("click", acceptMonitorInvite);
+  $("#monitor-decline").addEventListener("click", () => {
+    history.replaceState(null, "", location.pathname);
+    $("#view-monitor-invite").hidden = true;
+    showView("hoy");
+  });
+  renderMonitorRole();
+}
+
 function renderHonestText() {
   const el = $("#honest-text");
   if (!el) return;
-  el.innerHTML = `Con los avisos activados, nuestro servidor te avisa <strong>aunque la app esté cerrada</strong>: ${advancePhrase()}. Si no marcas «Ya la tomé», te pregunta de nuevo a los <strong>30, 45 y 60 minutos</strong> (avisos numerados) y después sigue repitiendo cada <strong>${followRepeatMinutes()} minutos</strong> hasta que la marques; en cuanto la marcas, deja de insistir. Al servidor solo le llegan tus <strong>horarios, días, zona horaria y anticipación</strong>; nunca el nombre, la dosis ni la nota de tus pastillas: eso queda solo en tu teléfono. Sin los avisos activados, la app solo puede avisarte mientras el teléfono la mantiene viva, y el respaldo confiable es el <strong>calendario del teléfono</strong> (abajo).`;
+  el.innerHTML = `Con los avisos activados, nuestro servidor te avisa <strong>aunque la app esté cerrada</strong>: ${advancePhrase()}. Si no marcas «Ya la tomé», te pregunta de nuevo a los <strong>30, 45 y 60 minutos</strong> (avisos numerados) y después sigue repitiendo cada <strong>${followRepeatMinutes()} minutos</strong> hasta que la marques; en cuanto la marcas, deja de insistir. Al servidor solo le llegan tus <strong>horarios, días, zona horaria y anticipación</strong>; nunca el nombre, la dosis ni la nota de tus pastillas: eso queda solo en tu teléfono. Si invitas a un monitor, también viaja el <strong>nombre que escribas para ese aviso</strong>, solo para eso. Sin los avisos activados, la app solo puede avisarte mientras el teléfono la mantiene viva, y el respaldo confiable es el <strong>calendario del teléfono</strong> (abajo).`;
 }
 
 function installHelpHtml() {
@@ -1387,6 +1663,7 @@ function renderAll() {
 }
 
 buildStaticFormParts();
+initMonitorUi();
 const urlParams = new URLSearchParams(location.search);
 if (urlParams.get("tema") === "oscuro") state.settings.theme = "dark";
 if (urlParams.get("tema") === "claro") state.settings.theme = "light";
@@ -1398,7 +1675,8 @@ $("#vibrate").checked = Boolean(state.settings.vibrate);
 $("#year").textContent = new Date().getFullYear();
 save();
 renderAll();
+if (urlParams.get("monitor")) showMonitorInvite(urlParams.get("monitor"));
 checkReminders();
 verifyPushOnOpen();
 setInterval(checkReminders, 30000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) checkReminders(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { renderToday(); checkReminders(); } });

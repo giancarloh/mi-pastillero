@@ -97,44 +97,38 @@ html[data-theme="dark"] .theme-knob{
 }
 .theme-switch:active .theme-knob{scale:.94}
 
-/* Ruedita de tamaño de letra: A pequeña — deslizador — A grande */
-.font-wheel{
-  display:flex;align-items:center;gap:.45rem;min-height:2.75rem;
-  padding:.2rem .8rem;border-radius:999px;
-  background:var(--surface);border:1px solid var(--border);
-  box-shadow:0 4px 12px rgba(76,29,149,.10);
+/* Interruptor de letra tipo Tasas VE: A pequeña / normal / grande */
+.font-switch{
+  position:relative;display:inline-flex;align-items:stretch;
+  padding:4px;border-radius:999px;background:var(--surface);
+  border:1px solid var(--border);box-shadow:0 4px 12px rgba(76,29,149,.10);
 }
-.font-a{font-weight:900;color:var(--accent-strong);line-height:1;user-select:none}
-.font-a-small{font-size:.78rem;opacity:.75}
-.font-a-big{font-size:1.3rem}
-.font-wheel input[type="range"]{
-  -webkit-appearance:none;appearance:none;width:5.2rem;height:2.75rem;margin:0;
-  background:transparent;cursor:pointer;
+.font-thumb{
+  position:absolute;top:4px;bottom:4px;left:4px;width:2.9rem;border-radius:999px;
+  background:color-mix(in srgb,var(--accent) 24%,var(--surface));
+  border:1.5px solid color-mix(in srgb,var(--accent) 55%,var(--border));
+  transition:transform .28s cubic-bezier(.4,0,.2,1);
 }
-.font-wheel input[type="range"]::-webkit-slider-runnable-track{
-  height:.42rem;border-radius:999px;
-  background:linear-gradient(90deg,var(--teal),var(--accent));
+.font-switch[data-active="1"] .font-thumb{transform:translateX(2.9rem)}
+.font-switch[data-active="2"] .font-thumb{transform:translateX(5.8rem)}
+.font-switch button{
+  position:relative;z-index:1;width:2.9rem;min-height:2.75rem;padding:0;
+  border:0;background:transparent;color:var(--muted);
+  font-weight:900;display:grid;place-items:center;border-radius:999px;
+  opacity:.55;transition:color .2s ease,opacity .2s ease;
 }
-.font-wheel input[type="range"]::-webkit-slider-thumb{
-  -webkit-appearance:none;appearance:none;width:1.7rem;height:1.7rem;margin-top:-.64rem;
-  border-radius:50%;border:3px solid var(--surface);
-  background:radial-gradient(circle at 35% 30%,#c4b5fd,var(--accent) 72%);
-  box-shadow:0 3px 9px rgba(109,40,217,.45);
+.font-switch button[aria-pressed="true"]{color:var(--accent-strong);opacity:1}
+.fa-s{font-size:.8rem}.fa-m{font-size:1.05rem}.fa-l{font-size:1.35rem}
+@media (prefers-reduced-motion:reduce){.font-thumb{transition:none}}
+@media (max-width:26rem){.controls{width:100%;justify-content:space-between;margin-left:0}}
+
+/* Fecha visible del día sobre la próxima toma */
+.today-date{
+  display:flex;align-items:center;gap:.5rem;
+  font-size:1.12rem;font-weight:800;letter-spacing:-.01em;
+  color:var(--text);margin:.15rem 0 .8rem;
 }
-.font-wheel input[type="range"]::-moz-range-track{
-  height:.42rem;border-radius:999px;
-  background:linear-gradient(90deg,var(--teal),var(--accent));
-}
-.font-wheel input[type="range"]::-moz-range-thumb{
-  width:1.35rem;height:1.35rem;border-radius:50%;border:3px solid var(--surface);
-  background:radial-gradient(circle at 35% 30%,#c4b5fd,var(--accent) 72%);
-  box-shadow:0 3px 9px rgba(109,40,217,.45);
-}
-@media (max-width:26rem){
-  .controls{width:100%;justify-content:space-between;margin-left:0}
-  .font-wheel{flex:1 1 auto;justify-content:center}
-  .font-wheel input[type="range"]{flex:1 1 auto;width:auto;min-width:4.5rem}
-}
+.today-date svg{width:1.35rem;height:1.35rem;color:var(--accent-strong)}
 
 main{max-width:42rem;margin:0 auto;padding:1rem 1rem calc(7.5rem + env(safe-area-inset-bottom))}
 .view[hidden]{display:none}
@@ -249,6 +243,26 @@ html[data-theme="dark"] .hero.done-hero{background:linear-gradient(150deg,#0e7c6
 .chip.warn{background:var(--warn-bg);color:var(--warn)}
 .chip.danger{background:var(--danger-bg);color:var(--danger)}
 .chip.tag{background:color-mix(in srgb,var(--pill) 15%,var(--surface));color:var(--text)}
+.dose-facts{display:flex;flex-wrap:wrap;gap:.45rem;flex:1 1 100%}
+.dose-fact{
+  display:inline-flex;align-items:center;gap:.45rem;max-width:100%;flex:1 1 8rem;
+  border-radius:14px;padding:.42rem .75rem .42rem .5rem;
+  font-size:.95rem;font-weight:750;line-height:1.3;overflow-wrap:anywhere;
+}
+.dose-fact svg{
+  width:1.55rem;height:1.55rem;padding:.28rem;border-radius:9px;
+  background:var(--surface);box-shadow:inset 0 0 0 1px var(--border);
+}
+.dose-fact.note{background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--text)}
+.dose-fact.note svg{color:var(--accent-strong)}
+.dose-fact.stock{background:color-mix(in srgb,var(--teal) 16%,var(--surface));color:var(--text)}
+.dose-fact.stock svg{color:var(--teal)}
+.dose-fact.stock strong{font-size:1.08rem;font-weight:900}
+.dose-fact.stock.warn{background:var(--warn-bg);color:var(--warn)}
+.dose-fact.stock.warn svg{color:var(--warn)}
+.dose-fact.stock.danger{background:var(--danger-bg);color:var(--danger)}
+.dose-fact.stock.danger svg{color:var(--danger)}
+.dose-card.taken .dose-facts{opacity:.82}
 .dose-actions{display:flex;flex-direction:column;gap:.45rem;align-items:stretch}
 .empty{
   text-align:center;padding:2.1rem 1.2rem;background:var(--surface);border:1px dashed var(--border);
@@ -413,3 +427,24 @@ footer .heart{width:.95rem;height:.95rem;vertical-align:-.12rem;color:#e11d48}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
+
+/* ---------- Monitor ---------- */
+.invite-link{
+  word-break:break-all;background:var(--bg);border:1px solid var(--border);
+  border-radius:12px;padding:.65rem .8rem;font-size:.88rem;margin:.5rem 0 .8rem;
+}
+.monitor-row{
+  display:flex;gap:.8rem;align-items:center;justify-content:space-between;
+  background:var(--bg);border:1px solid var(--border);border-radius:16px;padding:.75rem .95rem;
+}
+.monitor-row .who{display:flex;gap:.7rem;align-items:center;min-width:0}
+.monitor-avatar{
+  flex:0 0 auto;width:2.7rem;height:2.7rem;border-radius:50%;display:grid;place-items:center;
+  background:var(--surface-2);color:var(--accent-strong);
+}
+.monitor-avatar svg{width:1.45rem;height:1.45rem}
+.monitor-row p{font-weight:800}
+.monitor-row .muted{font-size:.88rem;font-weight:600}
+.invite-card{margin-top:1rem}
+.invite-card h2{font-size:1.6rem}
+#monitor-card .field{margin-bottom:0}

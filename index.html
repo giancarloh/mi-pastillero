@@ -7,14 +7,14 @@
   <meta name="description" content="Mi Pastillero: tus pastillas del día y recordatorios para no olvidar ninguna toma. Sin cuentas, tus datos quedan en tu teléfono.">
   <title>Mi Pastillero · Tus pastillas del día</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png?v=6.3" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=6.3">
-  <link rel="stylesheet" href="styles.css?v=6.3">
+  <link rel="icon" href="icons/icon-192.png?v=6.4" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=6.4">
+  <link rel="stylesheet" href="styles.css?v=6.4">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="icons/icon-192.png?v=6.3" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="icons/icon-192.png?v=6.4" alt=""></span>
       <div class="brand-text">
         <h1>Mi <span class="brand-accent">Pastillero</span></h1>
         <p>Tus tomas de hoy, sin olvidos</p>
@@ -32,11 +32,11 @@
           </span>
         </span>
       </button>
-      <div class="font-wheel" title="Tamaño de la letra">
-        <span class="font-a font-a-small" aria-hidden="true">A</span>
-        <input type="range" id="font-range" min="0" max="2" step="1" value="1"
-               aria-label="Tamaño de la letra" aria-valuetext="Letra normal">
-        <span class="font-a font-a-big" aria-hidden="true">A</span>
+      <div class="font-switch" id="font-switch" role="group" aria-label="Tamaño de la letra" data-active="1">
+        <span class="font-thumb" aria-hidden="true"></span>
+        <button type="button" data-font-btn="s" aria-pressed="false" aria-label="Letra pequeña" title="Letra pequeña"><span class="fa-s" aria-hidden="true">A</span></button>
+        <button type="button" data-font-btn="m" aria-pressed="true" aria-label="Letra normal" title="Letra normal"><span class="fa-m" aria-hidden="true">A</span></button>
+        <button type="button" data-font-btn="l" aria-pressed="false" aria-label="Letra grande" title="Letra grande"><span class="fa-l" aria-hidden="true">A</span></button>
       </div>
     </div>
   </header>
@@ -44,7 +44,7 @@
   <main>
     <!-- HOY -->
     <section id="view-hoy" class="view" aria-labelledby="today-label">
-      <p class="eyebrow" id="today-label">Hoy</p>
+      <p class="today-date" id="today-label"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span id="today-date-text">Hoy</span></p>
 
       <article class="hero" id="hero" aria-live="polite">
         <p class="hero-kicker" id="hero-kicker">Próxima toma</p>
@@ -164,6 +164,50 @@
         </div>
       </article>
 
+
+      <article class="card stack-sm step-card" id="monitor-card">
+        <div class="step-head">
+          <span class="step-num" aria-hidden="true">3</span>
+          <div>
+            <h3>Monitor: una persona de confianza</h3>
+            <p class="muted">Si no marcas «Ya la tomé», le avisamos a tu monitor para que te pregunte. Sin cuentas ni números de teléfono.</p>
+          </div>
+        </div>
+        <div class="field">
+          <label for="monitor-name">Tu nombre para el aviso</label>
+          <input id="monitor-name" type="text" placeholder="Ej.: Giancarlo" autocomplete="name" maxlength="40">
+          <p class="fineprint">Solo se usa en ese aviso: «Giancarlo no ha marcado su toma de las 9:30». Nunca se envía el nombre de tu pastilla.</p>
+        </div>
+        <label class="field">
+          <span>Avisar a mi monitor si no marco en</span>
+          <select id="monitor-delay">
+            <option value="30">30 minutos</option>
+            <option value="60">60 minutos</option>
+            <option value="120">2 horas</option>
+          </select>
+        </label>
+        <div id="monitor-list" class="stack-sm" aria-live="polite"></div>
+        <div class="row wrap">
+          <button type="button" class="btn primary" id="monitor-invite">Invitar a un monitor</button>
+        </div>
+        <div id="monitor-invite-box" class="help-box" hidden>
+          <p><b>Enlace de invitación</b> (sirve una sola vez y vence en 7 días):</p>
+          <p class="invite-link" id="monitor-invite-link"></p>
+          <div class="row wrap">
+            <button type="button" class="btn primary" id="monitor-share">Compartir enlace</button>
+            <button type="button" class="btn" id="monitor-copy">Copiar enlace</button>
+          </div>
+          <p class="fineprint">Tu monitor abre el enlace, acepta y activa las notificaciones en su teléfono. Recibirá un solo aviso por toma sin marcar, y otro cuando la marques.</p>
+        </div>
+        <p class="fineprint" id="monitor-note">Puedes tener hasta 3 monitores y quitarlos cuando quieras. Primero activa tus avisos en el paso 2.</p>
+        <div id="monitor-role" class="help-box" hidden>
+          <p id="monitor-role-text"></p>
+          <div class="row wrap">
+            <button type="button" class="btn" id="monitor-leave">Dejar de ser monitor</button>
+          </div>
+        </div>
+      </article>
+
       <article class="card stack-sm">
         <h3>Respaldo confiable: tu calendario</h3>
         <p class="muted">Descarga tus horarios como eventos repetidos con alarma y agrégalos al calendario del teléfono. Ese aviso suena aunque la app esté cerrada.</p>
@@ -183,9 +227,29 @@
       </article>
     </section>
 
+
+    <!-- INVITACIÓN DE MONITOR -->
+    <section id="view-monitor-invite" class="view" hidden aria-labelledby="monitor-invite-title">
+      <article class="card stack-sm invite-card">
+        <p class="eyebrow">Mi Pastillero · Monitor</p>
+        <h2 id="monitor-invite-title">Te invitaron a cuidar una toma</h2>
+        <p id="monitor-invite-detail" class="muted">Revisando la invitación…</p>
+        <ul class="device-status">
+          <li><span class="dot good" aria-hidden="true"></span><span>Recibirás <b>un aviso</b> si no marca «Ya la tomé» a tiempo.</span></li>
+          <li><span class="dot good" aria-hidden="true"></span><span>Y otro cuando la marque, para cerrar el susto.</span></li>
+          <li><span class="dot mid" aria-hidden="true"></span><span>Nunca verás qué pastilla es ni su dosis.</span></li>
+        </ul>
+        <div class="row wrap">
+          <button type="button" class="btn primary" id="monitor-accept">Aceptar y activar avisos</button>
+          <button type="button" class="btn" id="monitor-decline">Ahora no</button>
+        </div>
+        <p class="fineprint">Sin cuentas y sin dar tu número. Puedes salirte cuando quieras desde Avisos.</p>
+      </article>
+    </section>
+
     <footer>
       <p>Mi Pastillero es una herramienta para organizarte. No sustituye la indicación de tu médico ni de tu farmacéutico: confirma siempre nombre, dosis y horarios con tu receta.</p>
-      <p>© <span id="year"></span> Mi Pastillero · Versión 6.3 · Hecho con
+      <p>© <span id="year"></span> Mi Pastillero · Versión 6.4 · Hecho con
         <svg class="heart" viewBox="0 0 24 24" fill="currentColor" aria-label="cariño" role="img"><path d="M12 20.5S4 15.5 4 9.8C4 6.9 6.3 5 8.6 5c1.5 0 2.8.8 3.4 2 .6-1.2 1.9-2 3.4-2C17.8 5 20 6.9 20 9.8c0 5.7-8 10.7-8 10.7Z"/></svg>
         por Kai y el Ingeniero</p>
     </footer>
@@ -275,6 +339,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=6.3" defer></script>
+  <script src="app.js?v=6.4" defer></script>
 </body>
 </html>
