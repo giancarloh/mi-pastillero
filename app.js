@@ -1,7 +1,11 @@
 "use strict";
 
 const STORAGE_KEY = "miPastillero.v1";
-const COLORS = ["#0e7c6b", "#2563eb", "#e11d48", "#d97706", "#7c3aed", "#db2777"];
+const COLORS = ["#0e7c6b", "#2563eb", "#e11d48", "#d97706", "#7c3aed", "#db2777", "#65a30d", "#92400e"];
+const COLOR_NAMES = ["verde azulado", "azul", "rojo", "ámbar", "violeta", "rosado", "verde lima", "marrón"];
+const BASE_TAGS = ["Azúcar / diabetes", "Tensión", "Corazón", "Colesterol", "Dolor"];
+const NEW_TAG_VALUE = "__nueva_categoria__";
+const isHexColor = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // lunes a domingo (valores de Date.getDay)
 const DAY_LABELS = { 0: "D", 1: "L", 2: "M", 3: "X", 4: "J", 5: "V", 6: "S" };
 const DAY_NAMES = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
@@ -20,6 +24,7 @@ function seedState() {
       { id: uid(), name: "Pastilla para el corazón", dose: "1 tableta", tag: "Corazón", times: ["21:00"], days: [0, 1, 2, 3, 4, 5, 6], color: COLORS[2], note: "Ejemplo: edítala con tu receta", stock: null, example: true },
     ],
     logs: {},
+    categories: [],
     settings: {
       theme: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
       font: "m",
@@ -41,6 +46,25 @@ try {
 }
 state.logs = state.logs || {};
 state.settings.notified = state.settings.notified || {};
+// Categorías creadas por la persona (locales). Datos viejos sin el campo:
+// se recuperan de las etiquetas ya usadas en sus pastillas.
+state.categories = normalizeCategories(state.categories, state.meds);
+
+function normalizeCategories(list, meds = []) {
+  const out = [];
+  const seen = new Set([...BASE_TAGS, "Otro"].map((t) => t.toLocaleLowerCase("es")));
+  const add = (raw) => {
+    if (typeof raw !== "string") return;
+    const name = raw.trim().replace(/\s+/g, " ").slice(0, 40);
+    const key = name.toLocaleLowerCase("es");
+    if (!name || seen.has(key)) return;
+    seen.add(key);
+    out.push(name);
+  };
+  if (Array.isArray(list)) list.forEach(add);
+  (meds || []).forEach((m) => add(m?.tag));
+  return out;
+}
 if (![15, 30, 60].includes(state.settings.followRepeat)) state.settings.followRepeat = 30;
 
 function save() {
@@ -378,11 +402,44 @@ $("#clear-examples").addEventListener("click", () => {
 /* ---------- Formulario ---------- */
 let editingId = null;
 
+let customColorActive = false;
+
 function buildStaticFormParts() {
   $("#day-list").innerHTML = DAY_ORDER.map((d) =>
     `<label><input type="checkbox" name="day" value="${d}"><span title="${DAY_NAMES[d]}">${DAY_LABELS[d]}</span></label>`).join("");
   $("#color-list").innerHTML = COLORS.map((c, i) =>
-    `<label><input type="radio" name="color" value="${c}" ${i === 0 ? "checked" : ""}><span style="--swatch:${c}"></span></label>`).join("");
+    `<label><input type="radio" name="color" value="${c}" aria-label="Color ${COLOR_NAMES[i]}" ${i === 0 ? "checked" : ""}><span style="--swatch:${c}"></span></label>`).join("");
+  document.querySelectorAll('input[name="color"]').forEach((input) => {
+    input.addEventListener("change", () => setCustomColorActive(false));
+  });
+  const picker = $("#f-custom-color");
+  const syncPreview = () => {
+    $("#custom-color-wrap").style.setProperty("--custom-swatch", picker.value);
+  };
+  picker.addEventListener("input", () => { syncPreview(); setCustomColorActive(true); });
+  picker.addEventListener("change", () => { syncPreview(); setCustomColorActive(true); });
+  syncPreview();
+  $("#f-tag").addEventListener("change", () => {
+    const creating = $("#f-tag").value === NEW_TAG_VALUE;
+    $("#new-tag-wrap").hidden = !creating;
+    if (creating) $("#f-new-tag").focus();
+  });
+}
+
+function setCustomColorActive(active) {
+  customColorActive = active;
+  $("#custom-color-wrap").classList.toggle("active", active);
+  if (active) document.querySelectorAll('input[name="color"]').forEach((i) => { i.checked = false; });
+}
+
+function renderTagOptions(selected = "Azúcar / diabetes") {
+  const tags = [...BASE_TAGS, ...state.categories, "Otro"];
+  $("#f-tag").innerHTML =
+    tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("") +
+    `<option value="${NEW_TAG_VALUE}">+ Crear categoría nueva…</option>`;
+  $("#f-tag").value = tags.includes(selected) ? selected : "Otro";
+  $("#new-tag-wrap").hidden = true;
+  $("#f-new-tag").value = "";
 }
 
 function addTimeRow(value = "08:00") {
@@ -404,7 +461,7 @@ function openDialog(medId = null) {
   $("#dialog-title").textContent = med ? "Editar pastilla" : "Agregar pastilla";
   $("#f-name").value = med?.name || "";
   $("#f-dose").value = med?.dose || "";
-  $("#f-tag").value = med?.tag || "Azúcar / diabetes";
+  renderTagOptions(med?.tag || "Azúcar / diabetes");
   $("#f-note").value = med?.note || "";
   $("#f-stock").value = med?.stock ?? "";
   $("#time-list").innerHTML = "";
@@ -412,12 +469,19 @@ function openDialog(medId = null) {
   document.querySelectorAll('input[name="day"]').forEach((input) => {
     input.checked = med ? med.days.includes(Number(input.value)) : true;
   });
+  const medColor = isHexColor(med?.color) ? med.color.toLowerCase() : COLORS[0];
+  const isPreset = COLORS.includes(medColor);
   document.querySelectorAll('input[name="color"]').forEach((input) => {
-    input.checked = input.value === (med?.color || COLORS[0]);
+    input.checked = isPreset && input.value === medColor;
   });
+  const picker = $("#f-custom-color");
+  picker.value = isPreset ? "#0ea5e9" : medColor;
+  $("#custom-color-wrap").style.setProperty("--custom-swatch", picker.value);
+  setCustomColorActive(!isPreset);
   $("#form-error").hidden = true;
-  for (const id of ["#err-name", "#err-times", "#err-days"]) $(id).hidden = true;
+  for (const id of ["#err-name", "#err-times", "#err-days", "#err-tag"]) $(id).hidden = true;
   $("#f-name").removeAttribute("aria-invalid");
+  $("#f-new-tag").removeAttribute("aria-invalid");
   $("#med-dialog").showModal();
   $("#f-name").focus();
 }
@@ -442,22 +506,37 @@ $("#med-form").addEventListener("submit", (event) => {
   $("#f-name").setAttribute("aria-invalid", String(!nameOk));
   const timesOk = fieldError("#err-times", times.length ? "" : "Agrega al menos un horario.");
   const daysOk = fieldError("#err-days", days.length ? "" : "Elige al menos un día de la semana.");
-  if (!nameOk || !timesOk || !daysOk) {
+  const creatingTag = $("#f-tag").value === NEW_TAG_VALUE;
+  const newTag = $("#f-new-tag").value.trim().replace(/\s+/g, " ").slice(0, 40);
+  const tagOk = fieldError("#err-tag", creatingTag && !newTag ? "Escribe el nombre de la categoría, por ejemplo «Estómago»." : "");
+  $("#f-new-tag").setAttribute("aria-invalid", String(!tagOk));
+  if (!nameOk || !timesOk || !daysOk || !tagOk) {
     error.textContent = "Revisa los campos marcados arriba.";
     error.hidden = false;
     if (!nameOk) $("#f-name").focus();
+    else if (!tagOk) $("#f-new-tag").focus();
     return;
   }
   error.hidden = true;
+
+  let tag = $("#f-tag").value;
+  if (creatingTag) {
+    const existing = [...BASE_TAGS, ...state.categories, "Otro"]
+      .find((t) => t.toLocaleLowerCase("es") === newTag.toLocaleLowerCase("es"));
+    tag = existing || newTag;
+    if (!existing) state.categories.push(tag);
+  }
 
   const stockRaw = $("#f-stock").value.trim();
   const data = {
     name,
     dose: $("#f-dose").value.trim() || "1 tableta",
-    tag: $("#f-tag").value,
+    tag,
     times: [...new Set(times)].sort(),
     days,
-    color: document.querySelector('input[name="color"]:checked')?.value || COLORS[0],
+    color: customColorActive && isHexColor($("#f-custom-color").value)
+      ? $("#f-custom-color").value.toLowerCase()
+      : document.querySelector('input[name="color"]:checked')?.value || COLORS[0],
     note: $("#f-note").value.trim(),
     stock: stockRaw === "" ? null : Math.max(0, parseInt(stockRaw, 10) || 0),
     example: false,
@@ -505,7 +584,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
 
 async function showNotification(title, body) {
   if (!("Notification" in window) || Notification.permission !== "granted") return false;
-  const options = { body, icon: "icons/icon-192.png?v=6.2", badge: "icons/icon-192.png?v=6.2", tag: "mi-pastillero", renotify: true };
+  const options = { body, icon: "icons/icon-192.png?v=6.3", badge: "icons/icon-192.png?v=6.3", tag: "mi-pastillero", renotify: true };
   try {
     const reg = swRegistration || await Promise.race([
       navigator.serviceWorker.ready,
@@ -1112,7 +1191,7 @@ function renderDeviceStatus() {
 }
 
 const BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/></svg>';
-const BELL_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8c0 7 3 8 3 8H8"/><path d="M6.3 6.3C6.2 7 6 7.5 6 8c0 7-3 8-3 8h18"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="m3 3 18 18"/></svg>';
+const BELL_OFF_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.7 3A6 6 0 0 1 18 8c0 7 3 8 3 8H8"/><path d="M6.3 6.3C6.3 7 6 7.5 6 8c0 7-3 8-3 8h18"/><path d="M10.3 21a2 2 0 0 0 3.4 0"/><path d="m3 3 18 18"/></svg>';
 
 function renderAlertStatus() {
   const card = $("#alert-status");
@@ -1281,12 +1360,14 @@ $("#import-backup").addEventListener("change", async (e) => {
         tag: m.tag || "Otro",
         times: m.times.filter((t) => /^\d{2}:\d{2}$/.test(t)),
         days: Array.isArray(m.days) ? m.days.filter((d) => d >= 0 && d <= 6) : [0, 1, 2, 3, 4, 5, 6],
-        color: COLORS.includes(m.color) ? m.color : COLORS[0],
+        color: isHexColor(m.color) ? m.color.toLowerCase() : COLORS[0],
         note: m.note || "",
         stock: typeof m.stock === "number" ? m.stock : null,
         example: Boolean(m.example),
       }))
       .filter((m) => m.times.length && m.days.length);
+    // Respaldo viejo sin categorías: se recuperan de las etiquetas importadas.
+    state.categories = normalizeCategories(data.categories, state.meds);
     state.logs = data.logs && typeof data.logs === "object" ? data.logs : {};
     save();
     renderAll();

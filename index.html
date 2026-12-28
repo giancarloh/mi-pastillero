@@ -7,14 +7,14 @@
   <meta name="description" content="Mi Pastillero: tus pastillas del día y recordatorios para no olvidar ninguna toma. Sin cuentas, tus datos quedan en tu teléfono.">
   <title>Mi Pastillero · Tus pastillas del día</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon-192.png?v=6.2" sizes="192x192" type="image/png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png?v=6.2">
-  <link rel="stylesheet" href="styles.css?v=6.2">
+  <link rel="icon" href="icons/icon-192.png?v=6.3" sizes="192x192" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png?v=6.3">
+  <link rel="stylesheet" href="styles.css?v=6.3">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><img src="icons/icon-192.png?v=6.2" alt=""></span>
+      <span class="brand-mark" aria-hidden="true"><img src="icons/icon-192.png?v=6.3" alt=""></span>
       <div class="brand-text">
         <h1>Mi <span class="brand-accent">Pastillero</span></h1>
         <p>Tus tomas de hoy, sin olvidos</p>
@@ -66,6 +66,10 @@
         <p class="muted" id="progress-note"></p>
       </article>
 
+      <h3 class="timeline-title">Línea de tiempo de hoy</h3>
+      <div id="today-list" class="timeline"></div>
+      <p class="fineprint">Marca «Ya la tomé» apenas la tomes. Así la app sabe qué falta y no te avisa de más. Si te equivocas, puedes deshacer.</p>
+
       <article class="card alert-status" id="alert-status" aria-label="Estado de los avisos">
         <span class="alert-icon" id="alert-icon" aria-hidden="true"></span>
         <div class="alert-text">
@@ -74,10 +78,6 @@
         </div>
         <button type="button" class="btn small" id="alert-go">Revisar</button>
       </article>
-
-      <h3 class="timeline-title">Línea de tiempo de hoy</h3>
-      <div id="today-list" class="timeline"></div>
-      <p class="fineprint">Marca «Ya la tomé» apenas la tomes. Así la app sabe qué falta y no te avisa de más. Si te equivocas, puedes deshacer.</p>
     </section>
 
     <!-- PASTILLAS -->
@@ -185,8 +185,8 @@
 
     <footer>
       <p>Mi Pastillero es una herramienta para organizarte. No sustituye la indicación de tu médico ni de tu farmacéutico: confirma siempre nombre, dosis y horarios con tu receta.</p>
-      <p>© <span id="year"></span> Mi Pastillero · Versión 6.2 · Hecho con
-        <svg class="heart" viewBox="0 0 24 24" fill="currentColor" aria-label="cariño" role="img"><path d="M12 20.5S4 15.5 4 9.8C4 6.9 6.2 5 8.6 5c1.5 0 2.8.8 3.4 2 .6-1.2 1.9-2 3.4-2C17.8 5 20 6.9 20 9.8c0 5.7-8 10.7-8 10.7Z"/></svg>
+      <p>© <span id="year"></span> Mi Pastillero · Versión 6.3 · Hecho con
+        <svg class="heart" viewBox="0 0 24 24" fill="currentColor" aria-label="cariño" role="img"><path d="M12 20.5S4 15.5 4 9.8C4 6.9 6.3 5 8.6 5c1.5 0 2.8.8 3.4 2 .6-1.2 1.9-2 3.4-2C17.8 5 20 6.9 20 9.8c0 5.7-8 10.7-8 10.7Z"/></svg>
         por Kai y el Ingeniero</p>
     </footer>
   </main>
@@ -219,14 +219,12 @@
         </div>
         <div class="field">
           <label for="f-tag">¿Para qué es?</label>
-          <select id="f-tag">
-            <option>Azúcar / diabetes</option>
-            <option>Tensión</option>
-            <option>Corazón</option>
-            <option>Colesterol</option>
-            <option>Dolor</option>
-            <option>Otro</option>
-          </select>
+          <select id="f-tag" aria-describedby="err-tag"></select>
+          <div id="new-tag-wrap" hidden>
+            <label for="f-new-tag">Nombre de la nueva categoría</label>
+            <input id="f-new-tag" type="text" placeholder="Ej.: Estómago" autocomplete="off" maxlength="40">
+          </div>
+          <p class="field-error" id="err-tag" role="alert" hidden></p>
         </div>
       </div>
 
@@ -246,6 +244,14 @@
       <fieldset class="field">
         <legend>Color para reconocerla</legend>
         <div class="colors" id="color-list"></div>
+        <div class="custom-color" id="custom-color-wrap">
+          <input type="color" id="f-custom-color" value="#0ea5e9" aria-label="Elegir un color personalizado">
+          <label for="f-custom-color">
+            <strong>Otro color</strong>
+            <span>Elige cualquier color</span>
+          </label>
+          <span class="custom-color-preview" id="custom-color-preview" aria-hidden="true"></span>
+        </div>
       </fieldset>
 
       <div class="grid-2">
@@ -269,6 +275,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="app.js?v=6.2" defer></script>
+  <script src="app.js?v=6.3" defer></script>
 </body>
 </html>

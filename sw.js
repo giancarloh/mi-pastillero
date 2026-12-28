@@ -1,13 +1,13 @@
-const CACHE = "mi-pastillero-shell-v6.2";
+const CACHE = "mi-pastillero-shell-v6.3";
 const SHELL = [
   "./",
   "./index.html",
-  "./styles.css?v=6.2",
-  "./app.js?v=6.2",
+  "./styles.css?v=6.3",
+  "./app.js?v=6.3",
   "./manifest.webmanifest",
-  "./icons/icon-192.png?v=6.2",
-  "./icons/icon-512.png?v=6.2",
-  "./icons/icon-maskable-512.png?v=6.2",
+  "./icons/icon-192.png?v=6.3",
+  "./icons/icon-512.png?v=6.3",
+  "./icons/icon-maskable-512.png?v=6.3",
 ];
 
 self.addEventListener("install", (event) => {
@@ -56,8 +56,8 @@ self.addEventListener("push", (event) => {
   }
   const shown = self.registration.showNotification(title, {
     body,
-    icon: "icons/icon-192.png?v=6.2",
-    badge: "icons/icon-192.png?v=6.2",
+    icon: "icons/icon-192.png?v=6.3",
+    badge: "icons/icon-192.png?v=6.3",
     tag: "mi-pastillero",
     renotify: true,
     data: { url: "./index.html" },

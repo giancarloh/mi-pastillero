@@ -364,6 +364,28 @@ dialog::backdrop{background:rgba(24,16,48,.55);backdrop-filter:blur(3px)}
   border:3px solid transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.65);
 }
 .colors input:checked+span{border-color:var(--text)}
+#new-tag-wrap{display:grid;gap:.45rem;margin-top:.25rem}
+#new-tag-wrap label{font-weight:800;font-size:.95rem}
+.custom-color{
+  display:flex;align-items:center;gap:.85rem;margin-top:.85rem;min-height:4rem;
+  border:1.5px solid var(--border);border-radius:16px;background:var(--bg);padding:.55rem .8rem;
+}
+.custom-color.active{border-color:var(--text);box-shadow:0 0 0 1px var(--text)}
+.custom-color input[type="color"]{
+  width:3.5rem;height:3.5rem;min-width:3.5rem;padding:0;border:0;border-radius:50%;
+  background:none;cursor:pointer;
+}
+.custom-color input[type="color"]::-webkit-color-swatch-wrapper{padding:0}
+.custom-color input[type="color"]::-webkit-color-swatch{border:3px solid var(--surface);border-radius:50%;box-shadow:0 0 0 1.5px var(--border)}
+.custom-color input[type="color"]::-moz-color-swatch{border:3px solid var(--surface);border-radius:50%}
+.custom-color input[type="color"]:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.custom-color label{display:grid;gap:.1rem;cursor:pointer;flex:1;min-width:0;min-height:2.75rem;align-content:center}
+.custom-color label span{color:var(--muted);font-size:.92rem;white-space:nowrap}
+.custom-color-preview{
+  width:2.9rem;height:2.9rem;border-radius:50%;flex:0 0 auto;background:var(--custom-swatch,#0ea5e9);
+  border:3px solid transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.65);
+}
+.custom-color.active .custom-color-preview{border-color:var(--text)}
 .check-row{display:flex;gap:.7rem;align-items:flex-start;cursor:pointer;padding:.35rem 0}
 .check-row input{width:1.55rem;height:1.55rem;accent-color:var(--accent);flex:0 0 auto;margin-top:.12rem}
 .form-error{background:var(--danger-bg);color:var(--danger);border-radius:14px;padding:.75rem .95rem;font-weight:750}
@@ -372,7 +394,7 @@ dialog::backdrop{background:rgba(24,16,48,.55);backdrop-filter:blur(3px)}
 footer{color:var(--muted);font-size:.83rem;text-align:center;margin-top:2.4rem;display:grid;gap:.55rem}
 footer .heart{width:.95rem;height:.95rem;vertical-align:-.12rem;color:#e11d48}
 .toast{
-  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6.2rem + env(safe-area-inset-bottom));z-index:50;
+  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(6.3rem + env(safe-area-inset-bottom));z-index:50;
   background:var(--text);color:var(--bg);border-radius:999px;padding:.75rem 1.15rem;font-weight:800;
   box-shadow:0 14px 36px rgba(0,0,0,.28);max-width:calc(100% - 2rem);text-align:center;
 }
